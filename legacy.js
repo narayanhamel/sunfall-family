@@ -230,7 +230,8 @@ function hunt(){
  if(goal){
   const dx=(goal.x-goal.z)-(p.x-p.z),dy=(goal.y-goal.z)-(p.y-p.z),d=Math.hypot(dx,dy),a=Math.atan2(dy,dx),rx=innerWidth*.5-46,ry=innerHeight*.5-(innerHeight<520?52:150),k=Math.min(d*S*zoom,1/Math.hypot(Math.cos(a)/rx,Math.sin(a)/ry));
   compass.style.transform='translate('+(innerWidth/2+Math.cos(a)*k).toFixed(0)+'px,'+(innerHeight*.5+Math.sin(a)*k).toFixed(0)+'px)';
-  compass.innerHTML='<svg width="30" height="30" viewBox="0 0 30 30" style="transform:rotate('+(a*180/Math.PI).toFixed(0)+'deg)"><path d="M27 15L7 4l5 11-5 11z" fill="#ffcf62" stroke="#3a1c06" stroke-width="1.6"/></svg>'+(goal.z<0&&p.z>=0?'Below':Math.round(d)+' m')
+  if(!compass.needle){compass.innerHTML='<svg width="30" height="30" viewBox="0 0 30 30"><path d="M27 15L7 4l5 11-5 11z" fill="#ffcf62" stroke="#3a1c06" stroke-width="1.6"/></svg><span></span>';compass.needle=compass.firstChild;compass.words=compass.lastChild}
+  compass.needle.style.transform='rotate('+(a*180/Math.PI).toFixed(0)+'deg)';const far=goal.z<0&&p.z>=0?'Below':Math.round(d)+' m';if(compass.words.textContent!==far)compass.words.textContent=far
  }
 }
 function release(){

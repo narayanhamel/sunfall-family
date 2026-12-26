@@ -379,10 +379,12 @@ function clearShot(s,q,ignore=null){
 function shotStep(s,a,b){
  return (b.z||!crosses(a.x,a.y,b.x,b.y,cover))&&clearShot(s,b)
 }
+const lookAt={x:0,y:0,z:0}; // one point, reused: this runs thousands of times per second
 function sight(s,a,b,ignore=null){
  if(!same(a,b)||safe(a)||!a.z&&crosses(a.x,a.y,b.x,b.y,cover))return false;
  const n=Math.max(1,Math.ceil(D(a,b)*12));
- for(let i=1;i<=n;i++)if(!clearShot(s,{x:a.x+(b.x-a.x)*i/n,y:a.y+(b.y-a.y)*i/n,z:a.z},ignore))return false;
+ const q=lookAt,dx=(b.x-a.x)/n,dy=(b.y-a.y)/n;q.z=a.z;
+ for(let i=1;i<=n;i++){q.x=a.x+dx*i;q.y=a.y+dy*i;if(!clearShot(s,q,ignore))return false}
  return true
 }
 function allied(a,b){return a.team!=null||b.team!=null?a.team!=null&&a.team===b.team:a.partner===b.id&&b.partner===a.id&&a.id!=null}

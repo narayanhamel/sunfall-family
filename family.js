@@ -60,7 +60,7 @@ function tell(){
  const ms=v=>v==null?'…':Math.round(v)+' ms';let lines,worst;
  if(NET.hosting){
   const all=[...NET.city.people.values()].filter(a=>NET.lines.has([...NET.city.people].find(q=>q[1]===a)[0])),top=Math.max(0,...all.map(a=>a.rtt));worst=top;
-  lines=['Host · '+fps+' fps'];if(wide)lines.push(...all.map(a=>a.p.name+'  '+ms(a.rtt||null)),'City '+NET.city.work().toFixed(1)+' ms per step','Skipped '+n.skipped)
+  lines=['Host · '+(all.length?ms(top):'no guests')+' · '+fps+' fps'];if(wide)lines.push(...all.map(a=>a.p.name+'  '+ms(a.rtt||null)),'City '+NET.city.work().toFixed(1)+' ms per step','Skipped '+n.skipped+(n.faults?' · faults '+n.faults:''))
  }else{
   worst=n.ping;lines=[ms(n.ping)+' · '+fps+' fps'];
   if(wide)lines.push('Uneven '+ms(n.jitter*1000),'Smoothing '+ms(n.delay*1000),'Updates '+Math.round(was.rate??rate)+' per s','Data '+Math.round(was.kb??kb)+' KB per s','Line '+(n.path||'…'))
@@ -98,7 +98,7 @@ function start(){
  go.onclick=()=>openCity(mine||fresh());
  box.placeholder='Code';box.maxLength=5;box.setAttribute('aria-label','City code');box.autocomplete='off';form.append(box,join);
  form.onsubmit=e=>{e.preventDefault();const v=clean(box.value);if(v.length===5)visit(v)};
- gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.1'))
+ gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.2'))
 }
 addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==NET.code)location.reload()});
 start();

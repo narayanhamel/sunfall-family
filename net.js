@@ -3,7 +3,7 @@
 'use strict';
 const NET=(()=>{
  const PREFIX='sunfall-family-',CHUNK=16000,OPTIONS=window.FAMILY_PEER||{};
- const stats={ping:null,jitter:0,packets:0,bytes:0,whole:0,skipped:0,path:'',delay:.1};
+ const stats={ping:null,jitter:0,packets:0,bytes:0,whole:0,skipped:0,faults:0,path:'',delay:.1};
  let code='',hosting=false,peer=null,city=null,line=null,rpc=0,waiting=new Map(),sock=null,status='',watch=()=>{},timer=0,hostAway=false;
  const say=(t,ok=false)=>{status=t;watch(t,ok)};
  const parts=text=>{const out=[];for(let i=0;i<text.length;i+=CHUNK)out.push((i+CHUNK<text.length?'+':'.')+text.slice(i,i+CHUNK));return out.length?out:['.']};
@@ -53,17 +53,19 @@ const NET=(()=>{
  }
  function host(c,settings){
   code=c;hosting=true;city=FamilyCity(C,settings);open();
-  const dt=1/30;let next=performance.now()+1000*dt,turn=0;
+  const dt=1/30;let next=performance.now()+1000*dt;
   const pump=()=>{
-   const t=performance.now();if(t-next>400)next=t; // back from the lock screen: go on, do not fast-forward
-   let n=0;while(performance.now()>=next&&n<6){city.step(dt);next+=1000*dt;n++}
-   if(n){turn++;city.publish((key,data)=>{
+   const t=performance.now();if(t-next>400){next=t;city.awake()} // back from the lock screen: go on, do not fast-forward, and keep everybody in
+   let n=0;
+   // One bad moment may never stop the city for everyone.
+   try{while(performance.now()>=next&&n<6){next+=1000*dt;n++;city.step(dt)}
+   if(n)city.publish((key,data,whole)=>{
     if(sock?.key===key){if(sock.readyState!==1)return false;sock.hear(data());return true}
-    const w=lines.get(key);if(!w?.open())return false;if(!w.room()){stats.skipped++;return false}return w.say('s'+data())
-   })}
+    const w=lines.get(key);if(!w?.open())return false;if((w.conn.dataChannel?.bufferedAmount||0)>(whole?8000:48000)){stats.skipped++;return false}return w.say('s'+data())
+   })}catch(e){stats.faults++;console.error('City',e)}
    setTimeout(pump,Math.max(1,next-performance.now()))
   };setTimeout(pump,30);
-  document.addEventListener('visibilitychange',()=>{for(const w of lines.values())w.say('h'+(document.hidden?1:0))});
+  document.addEventListener('visibilitychange',()=>{city.awake();for(const w of lines.values())w.say('h'+(document.hidden?1:0))});
   return city
  }
 
@@ -76,7 +78,7 @@ const NET=(()=>{
    let over=false;const stop=e=>{if(over)return;over=true;clearTimeout(limit);call.busy=null;no(e)};
    const limit=setTimeout(()=>{say('Cannot reach the city. Same wifi as the host?');stop(Error('timeout'))},14000);
    const dial=()=>{
-    const conn=peer.connect(PREFIX+code.toLowerCase(),opts),w=wire(conn,listen,()=>{if(line===w){line=null;sock?.drop()}});
+    const conn=peer.connect(PREFIX+code.toLowerCase(),opts),w=wire(conn,listen,()=>{if(line===w){line=null;hostAway=false;sock?.drop()}});
     conn.on('open',()=>{if(over)return w.end();over=true;clearTimeout(limit);call.busy=null;line=w;say('Connected',true);yes(w)})
    };
    const failed=e=>{if(e.type==='peer-unavailable'){say('That city is not open right now');stop(e)}else if(!line)say('Looking for the city…')};
@@ -112,7 +114,7 @@ const NET=(()=>{
    hear(data){if(k.readyState===1)k.onmessage?.({data})},begin(){k.readyState=1},
    lost(){k.end();if(playing&&network===k){finish();$('title').textContent='That life is over · Play again'}},
    drop(){if(k.readyState<2){k.readyState=3;k.onclose?.()}},end(){k.readyState=3},
-   send(text){if(k.readyState!==1)return;if(hosting){const r=JSON.parse(text);if(r.sfResync)city.resync(key);else if(!city.input(key,r))setTimeout(k.lost,0)}else line?.say(text.startsWith('{"sfResync')?'r':'i'+text)},
+   send(text){if(k.readyState!==1)return;if(text.startsWith('{"sfResync')){const now=performance.now();if(now-(k.asked||-9e9)<1000)return;k.asked=now}if(hosting){const r=JSON.parse(text);if(r.sfResync)city.resync(key);else if(!city.input(key,r))setTimeout(k.lost,0)}else line?.say(text.startsWith('{"sfResync')?'r':'i'+text)},
    close(){if(k.readyState<3){k.readyState=3;setTimeout(()=>k.onclose?.(),0)}}};
   sock=k;
   if(hosting){setTimeout(()=>{k.begin();city.resync(key)},0)}else call().then(w=>{if(k.readyState===0&&sock===k)w.say('o'+key)},()=>k.drop());

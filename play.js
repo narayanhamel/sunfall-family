@@ -15,11 +15,11 @@ const stage={},actors=new Map();
 function stageOf(o){let a=actors.get(o.id);if(!a||a.life!==o.life){a={};actors.set(o.id,a)}else for(const k in a)if(!(k in o))delete a[k];return Object.assign(a,o)}
 // Wifi hands packets over in bursts. Look back just far enough that there is always a next picture.
 const arrivals=[];
-function smoothing(w){const now=performance.now()/1000;arrivals.push(now-w.time);if(arrivals.length>90)arrivals.shift();const q=[...arrivals].sort((a,b)=>a-b),late=q[Math.floor(q.length*.96)]-q[0];NET.stats.jitter=late;const want=Math.max(.07,Math.min(.3,late+.045));NET.stats.delay+=(want-NET.stats.delay)*(want>NET.stats.delay?.12:.02)}
+function smoothing(w){const now=performance.now()/1000;if(arrivals.length&&now-w.time-Math.min(...arrivals)>.4)arrivals.length=0;arrivals.push(now-w.time);if(arrivals.length>90)arrivals.shift();const q=[...arrivals].sort((a,b)=>a-b),late=q[Math.floor(q.length*.96)]-q[0];NET.stats.jitter=late;const want=Math.max(NET.hosting?.045:.07,Math.min(.3,late+.045));NET.stats.delay+=(want-NET.stats.delay)*(want>NET.stats.delay?.12:.02)}
 function visualReset(){visualHistory=[];visualClock=null;actors.clear();arrivals.length=0}
 function visualPush(w){
  if(visualHistory.length && w.time<=visualHistory.at(-1).time)return;
- visualHistory.push({time:w.time,players:w.players.map(a=>({...a})),shots:w.shots.map(a=>({...a})),fx:w.fx.map(a=>({...a}))});
+ visualHistory.push({at:performance.now(),time:w.time,players:w.players.map(a=>({...a})),shots:w.shots.map(a=>({...a})),fx:w.fx.map(a=>({...a}))});
  smoothing(w);if(visualHistory.length>90)visualHistory.shift();
 }
 function visualDraw(dt){
@@ -37,7 +37,9 @@ function visualDraw(dt){
   return stageOf({...o,x:mix(o.x,n.x),y:mix(o.y,n.y),angle:o.angle+Math.atan2(Math.sin(n.angle-o.angle),Math.cos(n.angle-o.angle))*k});
  });
  const hero=stageOf({...p,x:p.x+correctionX,y:p.y+correctionY});players.push(hero);
- const shots=a.shots.filter(q=>q.end>t).map(q=>({...q,x:q.x+Math.cos(q.angle)*q.speed*(t-a.time),y:q.y+Math.sin(q.angle)*q.speed*(t-a.time)}));
+ // Your own shots leave at once. Everybody else's fly in the same, slightly older picture as they do.
+ const fly=(q,d)=>({...q,x:q.x+Math.cos(q.angle)*q.speed*d,y:q.y+Math.sin(q.angle)*q.speed*d}),ahead=Math.min(.05,(performance.now()-latest.at)/1000);
+ const shots=[...a.shots.filter(q=>q.id!==me&&q.end>t).map(q=>fly(q,t-a.time)),...latest.shots.filter(q=>q.id===me).map(q=>fly(q,ahead))];
  for(const k in stage)if(!(k in s))delete stage[k];draw(Object.assign(stage,s,{time:t,players,shots,fx:a.fx.filter(f=>f.end>t)}),hero);
 }
 const point=e=>({x:(e.x-ox)/zoom/S+p.z,y:(e.y-oy)/zoom/S+p.z,z:p.z}),cmd=(...a)=>commands.push(a),btn=(name,fn)=>{let b=document.createElement('button');b.textContent=name;b.onclick=fn;return b};
@@ -52,7 +54,7 @@ function choose(i){
  let a=C.classes[i];$('kit').textContent=a.skills.map(x=>x[0]).concat(i===2?['Vault']:[]).join('   ·   ')+'   /   '+a.hp+' HP   ·   '+a.mp+' MP'
 }
 C.classes.forEach((a,i)=>{let b=btn('',()=>choose(i));b.className='card';b.style.setProperty('--pos',i*50+'%');b.style.setProperty('--accent',a.color);b.innerHTML='<canvas class="heroArt" width="600" height="600" aria-hidden="true"></canvas><i></i><div class="copy"><small>'+['Arcane','Vanguard','Marksman'][i]+'</small><h2>'+a.name+'</h2><span>'+['Line up a piercing beam','Charge into a crowd','Kite and fire a volley'][i]+'</span></div>';$('cards').append(b)});choose(0);
-$('mode').textContent=LAN?'Family city':'Solo · 14 bots · The Big Mend v26';$('guide').onclick=()=>$('help').showModal();$('close').onclick=()=>$('help').close();
+$('mode').textContent=LAN?'Family city':'Solo · 14 bots · Cool Head v27';$('guide').onclick=()=>$('help').showModal();$('close').onclick=()=>$('help').close();
 function clear(){heldCast=null;heldSides.clear();closeFloor();stopWheel();resetTouch();fire=false;mouse=null;aim=null;joy=[0,0];keys={};commands=[];$('stick').style.transform=''}
 // Keep the wire baseline separate from the locally predicted simulation state.
 function decodeDelta(packet,baseline){
@@ -60,7 +62,7 @@ function decodeDelta(packet,baseline){
  if(!Number.isSafeInteger(packet.n))throw Error('snapshot sequence');
  if(packet.full)return {snapshot:structuredClone(packet.full),baseline:{n:packet.n,state:packet.full}};
  if(!baseline||packet.base!==baseline.n||packet.n!==baseline.n+1||!Array.isArray(packet.ops))throw Error('snapshot baseline');
- let state=structuredClone(baseline.state);
+ let state=baseline.state; // a failed patch throws, and then the whole city is asked for again
  for(const op of packet.ops){const [path,value]=op;if(!Array.isArray(path)||path.some(k=>['__proto__','constructor','prototype'].includes(k)))throw Error('snapshot path');
   if(!path.length){if(op.length!==2)throw Error('snapshot root');state=value;continue}
   let target=state;for(const k of path.slice(0,-1)){if(!Object.hasOwn(target,k))throw Error('snapshot path');target=target[k]}
@@ -577,7 +579,8 @@ const pcButtons=Array.from({length:16},(_,i)=>{
  $('pcBar').append(b);return b
 });
 function drawBar(){
- if(!$('pcBar').offsetWidth)return;
+ // Hidden for everyone with runes; asking for its width would make the browser lay out the whole page again.
+ if(p?.runes||!$('pcBar').offsetWidth)return;
  const both=showBoth||!!keys.shift;
  $('pcBar').classList.toggle('double',both);
  pcButtons.forEach((b,i)=>{
@@ -1497,7 +1500,12 @@ function partyHUD(){
 }
 
 if(LAN){const updateMode=()=>NET.fetch('/mode').then(r=>r.json()).then(a=>{const el=$('side');el.options[0].textContent=a.party?'Blue Team':'Dawn Temple';el.options[1].textContent=a.party?'Red Team':'Dusk Temple'}).catch(()=>{});updateMode();setInterval(updateMode,3000)}
-function frame(t){if(!playing)partyBar.style.display='none';if(typeof LEGACY!=='undefined')LEGACY.frame(t);if(typeof PATHS!=='undefined')PATHS.frame(t);if(typeof WAR!=='undefined')WAR.frame(t);if(typeof BUILDS!=='undefined')BUILDS.frame();let dt=Math.min(.05,(t-last)/1000);last=t;tickCity(t,dt);
+// A 120 Hz screen would draw everything twice as often. 60 pictures a second is half the work, so half the heat.
+const PACE='sunfall.pace';let fluid=false,due=0,drawn=0;try{fluid=localStorage.getItem(PACE)==='max'}catch{}
+function setFluid(v){fluid=!!v;try{localStorage.setItem(PACE,fluid?'max':'60')}catch{}}
+function frame(t){
+ if(!fluid&&playing){if(t<due-4){requestAnimationFrame(frame);return}due=(t-due>16.7?t:due)+16.667}
+ drawn++;if(!playing)partyBar.style.display='none';if(typeof LEGACY!=='undefined')LEGACY.frame(t);if(typeof PATHS!=='undefined')PATHS.frame(t);if(typeof WAR!=='undefined')WAR.frame(t);if(typeof BUILDS!=='undefined')BUILDS.frame(t);let dt=Math.min(.05,(t-last)/1000);last=t;tickCity(t,dt);
  if(playing){
  if(heldCast&&(sideContext()!=='play'||p.z!==heldCast.z||p.hp<=0))heldCast=null;
  let q=mouse&&fire&&point(mouse),axis=(a,b)=>keys[a]||keys[b]?1:0;
@@ -1508,7 +1516,7 @@ function frame(t){if(!playing)partyBar.style.display='none';if(typeof LEGACY!=='
  if(LAN&&!reconnecting&&network?.readyState===1){
   if(dt>0){predict(u,dt);unsent.push({x:u.x,y:u.y,dt});unsent=recentFrames(unsent)}
   saved+=dt;
-  if(network.bufferedAmount<16000&&saved>=INPUT_INTERVAL){saved%=INPUT_INTERVAL;u.seq=++seq;u.cmd=commands.slice(0,6);pending.push({seq:u.seq,frames:unsent});unsent=[];if(pending.length>32)pending.shift();network.send(JSON.stringify(u));commands=commands.slice(u.cmd.length)}
+  if(network.bufferedAmount<16000&&(saved>=INPUT_INTERVAL||commands.length)){saved%=INPUT_INTERVAL;u.seq=++seq;u.cmd=commands.slice(0,6);pending.push({seq:u.seq,frames:unsent});unsent=[];if(pending.length>32)pending.shift();network.send(JSON.stringify(u));commands=commands.slice(u.cmd.length)}
  }
  else if(!LAN){
  if(mode===2&&$('cd').selectedIndex){for(let i=1;i<5;i++)p.cd[i]=0;p.runeCD?.fill(0);p.bookCD?.fill(0);p.bookLock=0;p.mp=C.maxMP(p)}
@@ -1518,7 +1526,7 @@ function frame(t){if(!playing)partyBar.style.display='none';if(typeof LEGACY!=='
   if(p.hp<=0||s.players[1].hp<=0||s.time>=s.deadline)returnFromSpar(p.hp<=0?'Spar lost':s.players[1].hp<=0?'Spar won':'Spar drawn')
  }
  }
- if(LAN&&network&&performance.now()-lastPacket>8000&&network.readyState<2){reconnectLater(network);network.close()}
+ if(LAN&&network&&performance.now()-lastPacket>8000&&!NET.away()&&network.readyState<2){reconnectLater(network);network.close()}
  meters(t);if(mode===1&&p.hp>0&&!s.players.some(o=>o.bot&&o.hp>0))finish(false);
  if(playing){if(LAN){const decay=Math.exp(-dt*8);correctionX*=decay;correctionY*=decay;visualDraw(dt)}else draw(s,p);}if(playing&&t-hudTime>70){hud();hudTime=t}if(p.hp<=0&&!s.party&&!s.war&&!reconnecting)finish(true)
  }
@@ -1793,7 +1801,7 @@ function census(world){
 function isRival(a){return !mode&&!LAN&&grudge&&a.id===grudge.id&&a.born===grudge.born&&a.hp>0}
 function cityPanel(){
  if(LAN||mode||playing)return;
- $('mode').textContent='14 bots · '+city.botMode+' · v26';
+ $('mode').textContent='14 bots · '+city.botMode+' · v27';
  let active=city.players.filter(a=>a.hp>0).sort(byStreak);
  $('leaders').textContent=active.slice(0,3).map(a=>a.name+' '+a.kills).join('   ·   ')||'Regrouping';
  const rival=active.find(isRival);

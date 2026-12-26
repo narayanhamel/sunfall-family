@@ -53,7 +53,7 @@ function FamilyCity(C,{bots=10,mode='Apprentice',now=()=>performance.now()}={}){
   inputs[a.p.id]={x:num(r.x),y:num(r.y),angle:Number.isFinite(r.angle)?r.angle:null,fire:!!r.fire,cmd:[...(old?.cmd||[]),...cmd].slice(0,24),seq:r.seq,lagMs:Math.min(100,a.rtt/2)};
   return true
  }
- const snapshot=()=>JSON.stringify(s,(k,v)=>k==='hits'||k==='chat'||k==='path'||k==='goal'||k==='tended'?undefined:v);
+ const snapshot=()=>JSON.stringify(s,(k,v)=>k==='hits'||k==='chat'||k==='path'||k==='goal'||k==='tended'||k==='think'||k==='engagements'||k==='repath'||k==='nextBook'?undefined:typeof v==='number'&&!Number.isInteger(v)?Math.round(v*1000)/1000:v);
  function step(dt){
   const t0=now();
   for(const a of people.values()){
@@ -75,7 +75,7 @@ function FamilyCity(C,{bots=10,mode='Apprentice',now=()=>performance.now()}={}){
   const cur=JSON.parse(snapshot());n++;let diff=null,full=null;
   const whole=()=>full??=JSON.stringify({sf:1,n,full:cur});
   if(base){diff=JSON.stringify({sf:1,n,base:n-1,ops:deltaOps(base,cur)})}
-  for(const [key,a] of people){const ok=send(key,()=>a.full||!diff?whole():diff);a.full=!ok}
+  for(const [key,a] of people){const ok=send(key,()=>a.full||!diff?whole():diff,a.full||!diff);a.full=!ok}
   base=cur
  }
  function deltaOps(before,after,path=[],ops=[]){
@@ -86,6 +86,6 @@ function FamilyCity(C,{bots=10,mode='Apprentice',now=()=>performance.now()}={}){
   return ops
  }
  setBots(want);
- return {s,people,inputs,join,remove,input,step,publish,setBots,setMode:m=>{s.botMode=m},resync:key=>{const a=people.get(key);if(a)a.full=true},rtt:(key,ms)=>{const a=people.get(key);if(a)a.rtt=a.rtt?a.rtt*.8+ms*.2:ms},work:()=>busy,bots:()=>want}
+ return {s,people,inputs,join,remove,input,step,publish,setBots,setMode:m=>{s.botMode=m},awake:()=>{for(const a of people.values())a.last=now()},resync:key=>{const a=people.get(key);if(a)a.full=true},rtt:(key,ms)=>{const a=people.get(key);if(a)a.rtt=a.rtt?a.rtt*.8+ms*.2:ms},work:()=>busy,bots:()=>want}
 }
 if(typeof module!=='undefined')module.exports={FamilyCity,BEST,START_LEVEL};

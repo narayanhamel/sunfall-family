@@ -291,11 +291,12 @@ function bag(){
 let tierWas=0;
 // Combat Lab: look at every growth step of your runes.
 const steps=btn('',()=>cmd('tier',((C.runeTier(p)||0)+1)%4));steps.id='runeSteps';steps.hidden=true;$('hud').append(steps);
-function frame(){
+let painted=0;
+function frame(t=0){
  if(!playing){sip.hidden=true;if(document.body.dataset.built==='yes'){document.body.dataset.built='no';document.body.dataset.god='no';pad.hidden=true;padKey='';drop();engaged=null}menu();return}
  if(!p?.runes){document.body.dataset.built='no';pad.hidden=true;return}
  if(waiting){const w=waiting;if(p.hp<=0||w.z!==p.z||s.time>w.until)waiting=null;else if((state(w.key).end||0)<=s.time)cast(w.key,w.q)}
- build();paint();paintSip();
+ if(t-painted>45||t<painted){painted=t;build();paint();paintSip()}
  steps.hidden=mode!==2;if(mode===2){const t='Runes · '+['start','5 kills','15 kills','Ascended'][C.runeTier(p)];if(steps.textContent!==t)steps.textContent=t}
  const tier=C.runeTier?C.runeTier(p):0;if(tier>tierWas&&typeof LEGACY!=='undefined'&&LEGACY.toast)LEGACY.toast(['5 kills','15 kills','Ascended'][tier-1],tier===1&&p.runes[2]?book[p.runes[2]].name+' is awake':'Your runes grew stronger',(tier===1&&p.runes[2]?p.runes.slice(0,2):p.runes).map(id=>book[id]?.tiers[tier-1]).join(' · '));tierWas=tier
 }

@@ -42,10 +42,13 @@ function artShape(fill,stroke,width,build){
 function artEllipse(x,y,rx,ry,fill){
  g.beginPath();g.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);g.fillStyle=fill;g.fill()
 }
+const glows=new Map();
 function artGlow(x,y,r,color,strength=.65){
  const hue=/^#[0-9a-f]{6}$/i.test(color)?color:'#ffdd9b';
- const q=artRadial(x,y,r,[[0,hue],[.32,hue+'88'],[1,hue+'00']]);
- g.save();g.globalAlpha*=strength;dot(x,y,r,q);g.restore()
+ // One picture per colour: a new gradient for every light in every frame is slow on a phone.
+ let q=glows.get(hue);
+ if(!q){q=document.createElement('canvas');q.width=q.height=128;const k=q.getContext('2d'),w=k?.createRadialGradient?.(64,64,0,64,64,64);if(w?.addColorStop){w.addColorStop(0,hue);w.addColorStop(.32,hue+'88');w.addColorStop(1,hue+'00');k.fillStyle=w;k.fillRect(0,0,128,128)}if(glows.size>60)glows.clear();glows.set(hue,q)}
+ const al=g.globalAlpha;g.globalAlpha=al*strength;g.drawImage(q,x-r,y-r,2*r,2*r);g.globalAlpha=al
 }
 function artWater(){
  if(waterLayer)return waterLayer;
@@ -1216,7 +1219,21 @@ function line(x,y,u,v,col,w=1){g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.m
 function ring(x,y,r,col,w=1,start=0,end=6.29){g.beginPath();g.arc(x,y,r,start,end);g.strokeStyle=col;g.lineWidth=w;g.stroke()}
 // Text is replayed above the effects layer when it is active.
 const fxOn=()=>typeof SFX!=='undefined'&&SFX.on;
-function label(s,x,y,col='#fff',size=10){if(fxOn()&&SFX.later(()=>label(s,x,y,col,size)))return;g.lineJoin='round';g.font='bold '+size+'px system-ui';g.textAlign='center';g.lineWidth=2.7;g.strokeStyle='#10121b';g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y)}
+// Outlined text is the slowest thing a canvas can draw, and names and numbers repeat every frame.
+// So each text is painted once, at the exact size of the screen, and then reused as a picture.
+const toned=new Map(),texts=new Map();let textsAt=0;
+function textArt(s,col,size,k){
+ const key=s+'|'+col+'|'+size+'|'+k;let q=texts.get(key);if(q){q.at=++textsAt;return q}
+ const cv=document.createElement('canvas'),x=cv.getContext('2d'),font='bold '+size+'px system-ui';x.font=font;const w=Math.ceil((x.measureText(s).width+6)*k)+2,h=Math.ceil((size*1.5+6)*k)+2;
+ cv.width=w;cv.height=h;x.scale(k,k);x.font=font;x.lineJoin='round';x.textAlign='center';x.lineWidth=2.7;x.strokeStyle='#10121b';const mid=w/2/k,base=size*1.1+3;x.strokeText(s,mid,base);x.fillStyle=col;x.fillText(s,mid,base);
+ q={cv,ox:mid*k,oy:base*k,at:++textsAt};texts.set(key,q);
+ if(texts.size>420){const old=[...texts].sort((a,b)=>a[1].at-b[1].at);for(let i=0;i<160;i++)texts.delete(old[i][0])}
+ return q
+}
+function label(s,x,y,col='#fff',size=10){if(fxOn()&&SFX.later(()=>label(s,x,y,col,size)))return;
+ const m=g.getTransform?.();
+ if(m&&m.b===0&&m.c===0&&m.a===m.d&&m.a>.5&&m.a<6){const k=Math.round(m.a*100)/100;if(Math.abs(k-m.a)<.006){const X=m.e+x*m.a,Y=m.f+y*m.a;if(X<-260||Y<-40||X>g.canvas.width+260||Y>g.canvas.height+60)return;const q=textArt(String(s),col,size,k);g.setTransform(1,0,0,1,0,0);g.drawImage(q.cv,Math.round(m.e+x*m.a-q.ox),Math.round(m.f+y*m.a-q.oy));g.setTransform(m);return}}
+ g.lineJoin='round';g.font='bold '+size+'px system-ui';g.textAlign='center';g.lineWidth=2.7;g.strokeStyle='#10121b';g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y)}
 let depths,sewerLamps=[];
 function underPalette(y){return y<21?masonry.drain:y<30?masonry.blackwater:masonry.crypt}
 function sewerWet(x,y,horizontal){
@@ -1622,9 +1639,11 @@ function weaponLayer(q,attack=0,inlay=null,t=0,icon=false){
   artGlow(0,shield||row===2?0:-h*.53,shield?16:21,col,k+attack*.24)
  }
  g.save();
- if(shield&&q.rarity===1)g.filter='saturate(.6) brightness(1.25)';
- if(shield&&q.rarity===3)g.filter='hue-rotate(-19deg) saturate(1.25)';
- g.drawImage(sheet,x,y,r-x,b-y,-gx*w,-gy*h,w,h);g.restore();
+ // Two shields wear another colour. Filter them once; a filter in every frame is very slow on a phone.
+ const tone=shield&&(q.rarity===1?'saturate(.6) brightness(1.25)':q.rarity===3?'hue-rotate(-19deg) saturate(1.25)':'');
+ if(tone){const key=idx+'/'+q.rarity;let cv=toned.get(key);if(!cv){cv=document.createElement('canvas');cv.width=r-x;cv.height=b-y;const k=cv.getContext('2d');k.filter=tone;k.drawImage(sheet,x,y,r-x,b-y,0,0,r-x,b-y);toned.set(key,cv)}g.drawImage(cv,-gx*w,-gy*h,w,h)}
+ else g.drawImage(sheet,x,y,r-x,b-y,-gx*w,-gy*h,w,h);
+ g.restore();
  if(icon)return;
  if(inlay&&!shield){line(0,-h*(row===2?.26:.48),0,-3,inlay,1.05);spark(0,-4,1.55,'#fff8df')}
  if(legend){
@@ -2022,6 +2041,10 @@ function nameSun(rays,plate){
 }
 // The look of an Ascended lives in ascend.js, which loads after this file.
 const asc=()=>typeof ASCEND!=='undefined'?ASCEND:null;
+let footShade=null;
+function ownRing(from,to){
+ g.lineCap='butt';for(const [col,w] of [['#0b2a2a',3.4],['#a8ffe5',1.8]]){g.beginPath();g.ellipse(0,1.5,16.5,9.5,0,from,to);g.strokeStyle=col;g.lineWidth=w;g.stroke()}
+}
 function actor(a,t){
  const jolt=fxOn()?SFX.actor(a,t,p):0;if(jolt)g.translate(jolt,0);
  let color=C.classes[a.c].color,self=a.id===me;
@@ -2039,16 +2062,16 @@ function actor(a,t){
  if(a.blessEnd>t)ring(0,0,17,a.blessing===0?'#ffd55a':'#83f3ff',2,t*2,t*2+4.9);
  if(!fxOn()&&a.wardEnd>t&&a.ward>0)vxWard(t,22,'ward');
  if(a.slow>t)ring(0,0,13,'#a1ceff',2);
- artEllipse(3,2,15,9,artRadial(3,2,15,[[0,'#050b12b8'],[.64,'#050b1268'],[1,'#050b1200']]));if(a.buff>t||a.sprint>t||a.runUntil>t||a.haste>t){
+ if(!footShade){footShade=document.createElement('canvas');footShade.width=120;footShade.height=72;const k=footShade.getContext('2d'),w=k?.createRadialGradient?.(60,36,0,60,36,60);if(w?.addColorStop){for(const [n,q] of [[0,'#050b12b8'],[.64,'#050b1268'],[1,'#050b1200']])w.addColorStop(n,q);k.beginPath();k.ellipse(60,36,60,36,0,0,7);k.fillStyle=w;k.fill()}}g.drawImage(footShade,-12,-7,30,18);if(a.buff>t||a.sprint>t||a.runUntil>t||a.haste>t){
   if(!fxOn())vxDash({...a,rush:a.c===1&&a.buff>t?a.rush:a.angle},t,a.c===2?'#ffedb8':color);
   if(a.buff>t)ring(0,0,15,color+'bb',1.2);
  }
  // a Paladin has marked you: his halo hangs over your own head as well
  const mine=self&&asc()?.shared(a,s,t);if(mine)asc().halo(a,mine,t);
  else if(self&&asc()?.halo)for(const o of s.players)if(o.c===2&&o.id!==me&&a.marks[o.id]?.end>t){asc().halo(a,a.marks[o.id],t);break}
- if(self){ring(0,0,12,'#a8ffe5',1.4);
-  // The front of your own ring also sits above fire and smoke, so you never lose yourself.
-  if(fxOn())SFX.later(()=>{ring(0,0,13,'#0b2a2a',3.6,.25,2.9);ring(0,0,13,'#a8ffe5',2,.25,2.9)})}
+ // Your own ring: one ellipse on the street around your feet. The same line, only its front half,
+ // is drawn again above fire and smoke, so you never lose yourself. Both always share one shape.
+ if(self){ownRing(0,Math.PI*2);if(fxOn())SFX.later(()=>ownRing(.12,Math.PI-.12))}
  regaliaStreak(a,t);
  if(a.chill>t&&!asc())ring(0,-11,19,'#9beaff',2);
  if(fxOn()){
@@ -2238,7 +2261,7 @@ function paintFrame(s,p){
  let t=s.time,list=[],add=(o,f,effect=false)=>{if(o.z===p.z&&visible((o.x-o.z)*S,(o.y-o.z)*S,o.beam||o.type==="beam"?Math.max(300,(o.r||0)*S+35):Math.max(85,(o.r||0)*S+40,o.type==="Meteor"?180:0)))list.push({o,f,effect})};
  if(p.z>=0){
  if(left<795&&right>665)for(let i=0;i<90;i++){let y=i*43%1344; if(!C.bridge(y/32))rect(688+(t*11+i*23)%93,y,5+Math.cos(i+t)*4,1,'#afffea38')}
- for(let a of C.temples)if(visible(a.x*S,a.y*S,100)){artGlow(a.x*S,a.y*S,93,'#db9247',.18);ring(a.x*S,a.y*S,59+Math.sin(t*3)*.65,'#e4c57e',1.5);label(a.x<20?'DAWN':'DUSK',a.x*S,a.y*S-68,'#edc890',10)}
+ for(let a of C.temples)if(visible(a.x*S,a.y*S,100)){artGlow(a.x*S,a.y*S,93,'#db9247',.18);ring(a.x*S,a.y*S,59+Math.sin(t*3)*.65,'#e4c57e',1.5);label(a.x<20?'DAWN':'DUSK',a.x*S,a.y*S-84,'#edc890',10)}
  if(!s.duel&&!p.z){
   for(const a of C.temples)if(p.combatUntil>t)ring(a.x*S,a.y*S,61,'#ff8366',3)
  }
