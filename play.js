@@ -10,15 +10,21 @@ function recentFrames(frames){
 }
 // Presentation-only snapshot interpolation. Never modify authoritative state.
 let visualHistory=[], visualClock=null;
-function visualReset(){visualHistory=[];visualClock=null}
+
+const stage={},actors=new Map();
+function stageOf(o){let a=actors.get(o.id);if(!a||a.life!==o.life){a={};actors.set(o.id,a)}else for(const k in a)if(!(k in o))delete a[k];return Object.assign(a,o)}
+// Wifi hands packets over in bursts. Look back just far enough that there is always a next picture.
+const arrivals=[];
+function smoothing(w){const now=performance.now()/1000;arrivals.push(now-w.time);if(arrivals.length>90)arrivals.shift();const q=[...arrivals].sort((a,b)=>a-b),late=q[Math.floor(q.length*.96)]-q[0];NET.stats.jitter=late;const want=Math.max(.07,Math.min(.3,late+.045));NET.stats.delay+=(want-NET.stats.delay)*(want>NET.stats.delay?.12:.02)}
+function visualReset(){visualHistory=[];visualClock=null;actors.clear();arrivals.length=0}
 function visualPush(w){
  if(visualHistory.length && w.time<=visualHistory.at(-1).time)return;
  visualHistory.push({time:w.time,players:w.players.map(a=>({...a})),shots:w.shots.map(a=>({...a})),fx:w.fx.map(a=>({...a}))});
- if(visualHistory.length>90)visualHistory.shift();
+ smoothing(w);if(visualHistory.length>90)visualHistory.shift();
 }
 function visualDraw(dt){
  if(!visualHistory.length)visualPush(s);
- const latest=visualHistory.at(-1), delay=REMOTE?.12:.1, target=latest.time-delay;
+ const latest=visualHistory.at(-1), delay=NET.stats.delay, target=latest.time-delay;
  if(visualClock===null||Math.abs(visualClock-target)>.35)visualClock=target;
  else visualClock=Math.min(latest.time,visualClock+dt*Math.max(.85,Math.min(1.15,1+(target-visualClock)*3)));
  const t=Math.max(visualHistory[0].time,visualClock);
@@ -27,12 +33,12 @@ function visualDraw(dt){
  const mix=(x,y)=>x+(y-x)*k;
  const players=a.players.filter(o=>o.id!==me).map(o=>{
   const n=b.players.find(q=>q.id===o.id&&q.life===o.life&&q.z===o.z);
-  if(!n||Math.hypot(n.x-o.x,n.y-o.y)>2)return o;
-  return {...o,x:mix(o.x,n.x),y:mix(o.y,n.y),angle:o.angle+Math.atan2(Math.sin(n.angle-o.angle),Math.cos(n.angle-o.angle))*k};
+  if(!n||Math.hypot(n.x-o.x,n.y-o.y)>2)return stageOf(o);
+  return stageOf({...o,x:mix(o.x,n.x),y:mix(o.y,n.y),angle:o.angle+Math.atan2(Math.sin(n.angle-o.angle),Math.cos(n.angle-o.angle))*k});
  });
- const hero={...p,x:p.x+correctionX,y:p.y+correctionY};players.push(hero);
+ const hero=stageOf({...p,x:p.x+correctionX,y:p.y+correctionY});players.push(hero);
  const shots=a.shots.filter(q=>q.end>t).map(q=>({...q,x:q.x+Math.cos(q.angle)*q.speed*(t-a.time),y:q.y+Math.sin(q.angle)*q.speed*(t-a.time)}));
- draw({...s,time:t,players,shots,fx:a.fx.filter(f=>f.end>t)},hero);
+ for(const k in stage)if(!(k in s))delete stage[k];draw(Object.assign(stage,s,{time:t,players,shots,fx:a.fx.filter(f=>f.end>t)}),hero);
 }
 const point=e=>({x:(e.x-ox)/zoom/S+p.z,y:(e.y-oy)/zoom/S+p.z,z:p.z}),cmd=(...a)=>commands.push(a),btn=(name,fn)=>{let b=document.createElement('button');b.textContent=name;b.onclick=fn;return b};
 function choose(i){
@@ -1514,7 +1520,7 @@ function frame(t){if(!playing)partyBar.style.display='none';if(typeof LEGACY!=='
  }
  if(LAN&&network&&performance.now()-lastPacket>8000&&network.readyState<2){reconnectLater(network);network.close()}
  meters(t);if(mode===1&&p.hp>0&&!s.players.some(o=>o.bot&&o.hp>0))finish(false);
- if(playing){if(LAN){const decay=Math.exp(-dt*18);correctionX*=decay;correctionY*=decay;visualDraw(dt)}else draw(s,p);}if(playing&&t-hudTime>70){hud();hudTime=t}if(p.hp<=0&&!s.party&&!s.war&&!reconnecting)finish(true)
+ if(playing){if(LAN){const decay=Math.exp(-dt*8);correctionX*=decay;correctionY*=decay;visualDraw(dt)}else draw(s,p);}if(playing&&t-hudTime>70){hud();hudTime=t}if(p.hp<=0&&!s.party&&!s.war&&!reconnecting)finish(true)
  }
  requestAnimationFrame(frame)}
 requestAnimationFrame(frame)

@@ -3,6 +3,7 @@
 'use strict';
 const NET=(()=>{
  const PREFIX='sunfall-family-',CHUNK=16000,OPTIONS=window.FAMILY_PEER||{};
+ const stats={ping:null,jitter:0,packets:0,bytes:0,whole:0,skipped:0,path:'',delay:.1};
  let code='',hosting=false,peer=null,city=null,line=null,rpc=0,waiting=new Map(),sock=null,status='',watch=()=>{},timer=0,hostAway=false;
  const say=(t,ok=false)=>{status=t;watch(t,ok)};
  const parts=text=>{const out=[];for(let i=0;i<text.length;i+=CHUNK)out.push((i+CHUNK<text.length?'+':'.')+text.slice(i,i+CHUNK));return out.length?out:['.']};
@@ -58,7 +59,7 @@ const NET=(()=>{
    let n=0;while(performance.now()>=next&&n<6){city.step(dt);next+=1000*dt;n++}
    if(n){turn++;city.publish((key,data)=>{
     if(sock?.key===key){if(sock.readyState!==1)return false;sock.hear(data());return true}
-    const w=lines.get(key);if(!w?.open()||!w.room()||turn%3===2&&w.slow)return false;return w.say('s'+data())
+    const w=lines.get(key);if(!w?.open())return false;if(!w.room()){stats.skipped++;return false}return w.say('s'+data())
    })}
    setTimeout(pump,Math.max(1,next-performance.now()))
   };setTimeout(pump,30);
@@ -85,14 +86,16 @@ const NET=(()=>{
  }
  function listen(text){
   const k=text[0],body=text.slice(1);
-  if(k==='s')sock?.hear(body);
+  if(k==='s'){stats.packets++;stats.bytes+=body.length;if(body.includes('"full":',0)&&body.indexOf('"full"')<30)stats.whole++;sock?.hear(body)}
   else if(k==='a'){const r=JSON.parse(body);waiting.get(r.id)?.(r);waiting.delete(r.id)}
-  else if(k==='q')line?.say('t'+Math.round(performance.now()-Number(body)));
+  else if(k==='q'){const ms=performance.now()-Number(body);stats.ping=stats.ping==null?ms:stats.ping*.7+ms*.3;line?.say('t'+Math.round(ms))}
   else if(k==='y')sock?.begin();
   else if(k==='x')sock?.lost();
   else if(k==='h'){hostAway=body==='1';say(hostAway?'The host’s phone is away. The city waits…':'Connected',!hostAway)}
  }
- setInterval(()=>line?.say('p'+performance.now().toFixed(1)),2000);
+ setInterval(()=>line?.say('p'+performance.now().toFixed(1)),1000);
+ // Straight from phone to phone, or by way of a relay on the internet?
+ setInterval(async()=>{try{const pc=line?.conn.peerConnection;if(!pc)return;const all=await pc.getStats(),by=new Map();let pair;all.forEach(v=>{by.set(v.id,v);if(v.type==='candidate-pair'&&v.nominated&&v.state==='succeeded')pair=v});if(pair)stats.path=[pair.localCandidateId,pair.remoteCandidateId].some(i=>by.get(i)?.candidateType==='relay')?'relay':'direct'}catch{}},4000);
 
  // The game asks the same questions as with a real server.
  const reply=r=>({status:r.status,ok:r.status===200,json:async()=>r.json,text:async()=>r.text??''});
@@ -115,5 +118,5 @@ const NET=(()=>{
   if(hosting){setTimeout(()=>{k.begin();city.resync(key)},0)}else call().then(w=>{if(k.readyState===0&&sock===k)w.say('o'+key)},()=>k.drop());
   return k
  }
- return {host,fetch,socket,join:c=>{code=c;say('Looking for the city…');return call()},watch:f=>{watch=f;f(status)},status:()=>status,get hosting(){return hosting},get city(){return city},get code(){return code},lines,line:()=>line,away:()=>hostAway}
+ return {stats,host,fetch,socket,join:c=>{code=c;say('Looking for the city…');return call()},watch:f=>{watch=f;f(status)},status:()=>status,get hosting(){return hosting},get city(){return city},get code(){return code},lines,line:()=>line,away:()=>hostAway}
 })();

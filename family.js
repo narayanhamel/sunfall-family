@@ -20,7 +20,8 @@ const css=el('style');css.textContent=`
 .famRow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}#city label{display:flex;flex-direction:column;gap:4px;font-size:14px;text-align:left}#city select{min-height:44px;font-size:16px}
 #famKit{margin:4px auto 10px;font-size:15px;color:#ffe2a5;text-align:center}
 #menu .row{flex-wrap:wrap}#menu .row #name{font-size:16px;min-height:52px}#menu .row #enter{min-height:56px;font-size:19px}
-#famAway{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:12;padding:10px 18px;border-radius:9px;background:#09121ef0;border:1px solid #dcb771;color:#ffe2a5;font-size:15px;text-align:center}#famAway[hidden]{display:none}`;
+#famAway{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:12;padding:10px 18px;border-radius:9px;background:#09121ef0;border:1px solid #dcb771;color:#ffe2a5;font-size:15px;text-align:center}#famAway[hidden]{display:none}
+#ping{position:absolute;z-index:9;top:calc(6px + env(safe-area-inset-top));right:calc(6px + env(safe-area-inset-right));min-width:105px;min-height:34px;padding:6px 9px;font:600 12px/1.45 system-ui;letter-spacing:0;text-transform:none;text-align:left;color:#d9f5df;background:#09121ed9;border:1px solid #dcb77166;border-radius:9px;white-space:pre}#ping.warn{color:#ffd37a}#ping.bad{color:#ff9a90}`;
 document.head.append(css);
 
 // ---------------------------------------------------------------- hero screen
@@ -52,6 +53,22 @@ setInterval(()=>{
  const lost=playing&&(NET.away()||reconnecting);away.hidden=!lost;if(lost)away.textContent=NET.away()?'The host’s phone is away. The city waits…':'Connection lost. Coming back…'
 },500);
 
+// ---------------------------------------------------------------- how good is the connection? Tap for more.
+const ping=el('button');ping.id='ping';let wide=false,was={packets:0,bytes:0,at:performance.now()};ping.onclick=()=>{wide=!wide;tell()};$('hud').append(ping);
+function tell(){
+ const n=NET.stats,t=performance.now(),dt=(t-was.at)/1000,rate=(n.packets-was.packets)/dt,kb=(n.bytes-was.bytes)/dt/1024;if(dt>.9)was={packets:n.packets,bytes:n.bytes,at:t,rate,kb};
+ const ms=v=>v==null?'…':Math.round(v)+' ms';let lines,worst;
+ if(NET.hosting){
+  const all=[...NET.city.people.values()].filter(a=>NET.lines.has([...NET.city.people].find(q=>q[1]===a)[0])),top=Math.max(0,...all.map(a=>a.rtt));worst=top;
+  lines=['Host · '+fps+' fps'];if(wide)lines.push(...all.map(a=>a.p.name+'  '+ms(a.rtt||null)),'City '+NET.city.work().toFixed(1)+' ms per step','Skipped '+n.skipped)
+ }else{
+  worst=n.ping;lines=[ms(n.ping)+' · '+fps+' fps'];
+  if(wide)lines.push('Uneven '+ms(n.jitter*1000),'Smoothing '+ms(n.delay*1000),'Updates '+Math.round(was.rate??rate)+' per s','Data '+Math.round(was.kb??kb)+' KB per s','Line '+(n.path||'…'))
+ }
+ ping.textContent=lines.join('\n');ping.className=worst>180?'bad':worst>90?'warn':''
+}
+setInterval(()=>{if(playing)tell()},1000);
+
 const link=c=>location.origin+location.pathname+'#'+c;
 function openCity(c){
  put('mine',c);if(location.hash.slice(1)!==c)history.replaceState(null,'','#'+c);
@@ -81,7 +98,7 @@ function start(){
  go.onclick=()=>openCity(mine||fresh());
  box.placeholder='Code';box.maxLength=5;box.setAttribute('aria-label','City code');box.autocomplete='off';form.append(box,join);
  form.onsubmit=e=>{e.preventDefault();const v=clean(box.value);if(v.length===5)visit(v)};
- gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form)
+ gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.1'))
 }
 addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==NET.code)location.reload()});
 start();
