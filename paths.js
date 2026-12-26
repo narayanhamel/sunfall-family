@@ -1,0 +1,313 @@
+'use strict';
+// PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
+const PATHS=(()=>{
+const VERSION='26',L=LEGACY.data,make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(parent,...kids)=>{parent.append(...kids);return parent};
+const LIVES='sunfall.lives.1',AUTO='sunfall.auto.1',OLD='sunfall.safety.1',TAB=(()=>{const fresh=Math.random().toString(36).slice(2,10);try{const k='sunfall.tab',v=sessionStorage.getItem(k)||fresh;sessionStorage.setItem(k,v);return v}catch{return fresh}})();
+// Two places per class: the life you play (auto, written all the time) and one you put aside (lives).
+// Always read fresh, so two open tabs cannot both continue one.
+const three=(key,ok)=>{try{const v=JSON.parse(localStorage.getItem(key)||'null');if(Array.isArray(v)&&v.length===3)return v.map((q,c)=>q&&ok(q,c)?q:null)}catch{}return [null,null,null]};
+const sound1=(q,c)=>q.c===c&&q.level>0&&q.kills>=0;
+function lives(){return three(LIVES,sound1)}
+function autos(){return three(AUTO,(q,c)=>q.copy&&sound1(q.copy,c))}
+function putAuto(c,q,urgent){const all=autos();all[c]=q;try{localStorage.setItem(AUTO,JSON.stringify(all));touched(c,urgent);return true}catch{return false}}
+const touched=(c,urgent)=>{if(typeof SAVES!=='undefined')SAVES.touch('life-'+c,urgent)};
+function putLife(copy){const q=lives();q[copy.c]=copy;try{localStorage.setItem(LIVES,JSON.stringify(q));touched(copy.c,true);return true}catch{return false}}
+function takeLife(c){const q=lives(),copy=q[c];if(!copy)return null;q[c]=null;try{localStorage.setItem(LIVES,JSON.stringify(q));touched(c,true);return copy}catch{return null}}
+L.wear??=['','',''];L.owned??={};L.notes??='';
+const css=make('style');css.textContent=`
+#catchUp{position:fixed;inset:0;z-index:60;background:#07101ae0;color:#ffe9bd;display:grid;place-content:center;gap:6px;text-align:center}#catchUp[hidden]{display:none}#catchUp b{font:26px Georgia,serif}#catchUp span{font-size:15px;font-weight:400;color:#d9e0dd}#saveState{margin:8px auto 0;font-size:12px;color:#a9bcc4;text-align:center}
+#lifeDialog,#notes{width:min(440px,94vw);max-width:none;max-height:92dvh;padding:18px;box-sizing:border-box;border:1px solid #977749;border-radius:12px;color:#eff5fa;background:radial-gradient(ellipse at 30% 0%,#1d3340,#0a1422 68%);font-size:15px;line-height:1.45}
+#lifeDialog h2,#notes h2{margin:0 0 8px;font:26px Georgia,serif;color:#ffebbe}#lifeDialog p{margin:0 0 12px}#lifeDialog button{display:block;width:100%;min-height:48px;margin-top:8px;text-align:left;padding:9px 14px}#lifeDialog button small{display:block;font-size:12px;opacity:.85;text-transform:none;letter-spacing:0;font-weight:400}
+#notes{width:min(560px,94vw);padding:0}#notes header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:#0a1620;border-bottom:1px solid #e6ba7455}#notes header h2{margin:0}#notes .body{padding:4px 20px 22px}#notes h3{margin:18px 0 4px;font:20px Georgia,serif;color:#f5d399}#notes ul{margin:0;padding-left:20px}#notes li{margin:5px 0}#notes button{min-height:42px}
+.savedLife{width:min(440px,94%);margin:9px auto;padding:10px 14px;min-height:52px;display:block;color:#ffe9bd;background:linear-gradient(100deg,#4a371c,#182c37);border:1px solid #deb26e;text-align:left;text-transform:none;letter-spacing:0}#savedLife b{display:block;font:18px Georgia,serif}#savedLife small{font-size:12px;text-transform:none!important;letter-spacing:0!important;font-weight:400;color:#d9d2bd}#savedLife[hidden]{display:none}
+.fitGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}.fitGrid button{display:block;padding:8px;text-align:center;min-height:0;color:#eaf0ef;background:#ffffff08;border:1px solid #ffffff1c;text-transform:none;letter-spacing:0}.fitGrid button.on{border-color:#ffd37a;background:#4a371c88}.fitGrid button.shut canvas{filter:brightness(.35) saturate(.4)}.fitGrid canvas{position:static!important;inset:auto!important;width:104px!important;height:104px!important;display:block;margin:auto;pointer-events:none}.fitGrid b{display:block;font:16px Georgia,serif;color:#ffe2a6}.fitGrid span{display:block;font-size:11.5px;line-height:1.3;color:#b7c6cc;font-weight:400}
+.fitTabs{display:flex;gap:6px;margin:0 0 8px}.fitTabs button[aria-pressed=true]{background:#e6ba74;color:#221507}
+#cityStats{margin:12px 0;font-size:13px;width:100%;border-collapse:collapse}#cityStats th{font-weight:600;color:#e8c98f;text-align:right;padding:4px}#cityStats td{text-align:right;padding:4px;border-top:1px solid #ffffff18;font-variant-numeric:tabular-nums}#cityStats :is(th,td):first-child{text-align:left}
+#fallen{width:min(440px,94%);margin:0 auto 10px;padding:9px 12px;box-sizing:border-box;border-radius:9px;background:#1c1216d9;border:1px solid #b9614f88;font-size:14px;color:#ffe2d6;text-align:center}#fallen[hidden]{display:none}#recap table{margin:6px auto 0;border-collapse:collapse;font-size:13px;width:min(380px,100%)}#recap td{padding:3px 6px;text-align:left;border-top:1px solid #ffffff18}#recap td:last-child{text-align:right;color:#ffb59b}
+.newDot::after{content:' ●';color:#ffcf62}`;document.head.append(css);
+const fallen=make('div');fallen.id='fallen';fallen.hidden=true;$('title').after(fallen);const again=btn('Play again',()=>{again.hidden=true;$('enter').click()});again.id='againNow';again.className='brass';again.hidden=true;$('title').after(again);
+const life=make('dialog'),notes=make('dialog'),saved=btn('',()=>resume());life.id='lifeDialog';notes.id='notes';saved.id='savedLife';saved.hidden=true;
+life.setAttribute('aria-label','Your life');notes.setAttribute('aria-label','Patch notes');document.body.append(life,notes);($('buildBar')||$('kitBar')).before(saved);
+const offline=()=>!LAN&&!mode&&!s.duel&&!s.party&&!s.trial&&!s.spar;
+
+// ---------------------------------------------------------------- saving a living character
+const describe=q=>C.classes[q.c].name+' · level '+q.level+' · '+q.kills+(q.kills===1?' kill':' kills')+(q.ascended?' · '+q.ascended.name:'');
+let saveButton=null;
+const fighting=()=>Math.ceil(p.combatUntil-s.time);
+function askLeave(){
+ const box=[make('h2','','Stop playing?'),make('p','',describe(p)+' · '+p.gold+'g')];
+ const save=saveButton=btn('',()=>{if(fighting()>0)return;life.close();park()});put(save,make('span','','Save and stop'),make('small','',''));save.className='brass';
+ const end=btn('',()=>{if(!end.dataset.sure){end.dataset.sure=1;end.firstChild.textContent='Tap again to end this life for good';return}life.close();drop();finish()});put(end,make('span','','End this life'),make('small','','You lose your level, gear and '+p.gold+'g on hand.'));
+ const stay=btn('Keep playing',()=>life.close());stay.autofocus=true;life.replaceChildren(...box,save,end,stay);paintLeave();if(!life.open)life.showModal();stay.focus()
+}
+function paintLeave(){
+ if(!saveButton)return;const n=fighting(),text=n>0?'In a fight · '+n+'s. Leave now and your character stays behind.':'Continue later, exactly as you are now.';
+ saveButton.disabled=n>0;if(saveButton.lastChild.textContent!==text)saveButton.lastChild.textContent=text
+}
+const worthy=a=>a.level>=2||a.kills>=1||a.gearBag?.length>0;
+function leave(){
+ if(!playing||!offline()||p.hp<=0||!worthy(p))return false;
+ askLeave();return true
+}
+// The copy also remembers the spot and how long the fight still lasts, so stopping is never an escape.
+function snapshot(real){
+ const world=real?s:{...s,players:[JSON.parse(JSON.stringify(p))]},hero=real?p:world.players[0],spot={x:p.x,y:p.y,z:p.z},fight=+Math.max(0,(p.combatUntil||0)-s.time).toFixed(1);
+ const copy=C.park(world,hero,true);if(!copy)return null;
+ p.soul??=copy.soul;copy.spot=spot;copy.fight=fight;copy.wall=Date.now();return copy
+}
+let mark='',autoAt=0,mine=null,claim=0;
+function autosave(t,force){
+ if(!playing||!offline()||p.hp<=0||p.inMatch||out||!worthy(p))return;
+ const now=[p.combatUntil>s.time,p.level,p.kills,p.gold,p.gearBag?.join(),p.promotion,p.ascended?.rank].join('/'),wait=t-autoAt;
+ if(!force&&(now===mark?wait<5000:wait<1000))return;
+ try{
+  const held=autos()[p.c];
+  if(held&&p.soul&&held.copy.soul===p.soul&&held.tab!==TAB)return taken('This life continued in another tab');
+  if(held&&held.copy.soul!==p.soul&&mine!==held.copy.soul&&!lives()[p.c])putLife(held.copy);
+  const urgent=force||now!==mark;mark=now;autoAt=t;
+  const copy=snapshot(false);if(copy){mine=copy.soul;claim||=Date.now();putAuto(p.c,{copy,tab:TAB,claim},urgent);LEGACY.save();saveCity();checkpointAt=t+6000}
+ }catch{}
+}
+function taken(why){mine=null;finish(false,true);$('title').textContent=why}
+function drop(){const held=autos()[p.c];if(held&&held.copy.soul===p.soul)putAuto(p.c,null,true);mine=null;mark=''}
+function park(){
+ if(fighting()>0)return;
+ LEGACY.settle();const hero=p.c,copy=snapshot(true);if(!copy)return;
+ putAuto(hero,{copy,tab:TAB,claim},true);mine=null;mark='';finish(false,true);$('title').textContent='Saved · '+describe(copy);paintMenu(true)
+}
+let returning=null,sure=0;
+function resume(from){
+ if(playing||mode||LAN)return;
+ const held=from==='auto'?autos()[choice]?.copy:lives()[choice];if(!held){paintMenu(true);return}
+ returning={from,soul:held.soul,c:choice};$('enter').onclick()
+}
+// Called by Enter: puts the saved hero back instead of starting a new life.
+function enter(world){
+ const ask=returning;returning=null;
+ if(!mode&&!LAN&&body){
+  if(ask&&body.c===choice&&autos()[choice]?.copy.soul===body.hero.soul){const q=body;body=null;claim=Date.now();mine=q.hero.soul;mark='';putAuto(choice,{...autos()[choice],tab:TAB,claim},true);return true}
+  wait(120);watch();if(body)rest()
+ }
+mark='';mine=null;claim=0;if(mode||LAN)return false;
+ const held=autos()[choice];
+ if(!ask){
+  // A new life beside a living one: that one is put aside. Two at most, never lost without asking.
+  if(!held)return false;
+  if(lives()[choice]&&lives()[choice].soul!==held.copy.soul){
+   if(performance.now()-sure>6000){sure=performance.now();$('title').textContent='You already have two living '+C.classes[choice].name+'s';fallen.replaceChildren('Press Enter again to lose: '+describe(held.copy)+'. Or continue one of them.');fallen.hidden=false;return null}
+  }else putLife(held.copy);
+  sure=0;putAuto(choice,null,true);return false
+ }
+ const copy=ask.from==='auto'?held?.copy:lives()[choice];
+ if(ask.c!==choice||copy?.soul!==ask.soul){$('title').textContent='This life is no longer here';paintMenu(true);return null}
+ let back=null;try{back=C.unpark(world,me,copy)}catch{}
+ if(!back){$('title').textContent='Could not continue this life. It is still saved.';paintMenu(true);return null}
+ if(ask.from!=='auto'){takeLife(choice);if(held&&held.copy.soul!==copy.soul)putLife(held.copy)}
+ const q=copy.spot;if(q&&[q.x,q.y,q.z].every(Number.isFinite)&&C.open(world,q))Object.assign(back,{x:q.x,y:q.y,z:q.z});
+ if(copy.fight>0){
+  back.combatUntil=world.time+Math.min(5,copy.fight);stand(world,back,since(copy));
+  if(back.hp<=0){fell(back);return null}
+ }
+ claim=Date.now();putAuto(choice,{copy,tab:TAB,claim},true);mine=copy.soul;return true
+}
+const second=btn('',()=>resume('lives'));second.className='savedLife';second.hidden=true;saved.className='savedLife';saved.after(second);saved.onclick=()=>resume('auto');
+function paintMenu(force){
+ const list=!mode&&!LAN&&!playing?[autos()[choice]?.copy,lives()[choice]]:[];
+ [saved,second].forEach((b,i)=>{
+  const q=list[i];b.hidden=!q||i===1&&list[0]?.soul===q.soul;if(b.hidden)return;
+  const text=describe(q)+' · '+q.gold+'g';if(!force&&b.dataset.t===text)return;b.dataset.t=text;
+  b.replaceChildren(make('b','','Continue your '+C.classes[q.c].name),make('small','',text.split(' · ').slice(1).join(' · ')))
+ })
+}
+// ---------------------------------------------------------------- the city never waits
+// Nothing runs while the page is closed or hidden. On return the missed time is played after all.
+// Out of combat you are gone the moment you leave. In combat your hero stays, on his own, until the fight is over.
+const TICK=.05,LONGEST=120,since=copy=>Math.max(0,Math.min(LONGEST,(Date.now()-(copy.wall||0))/1000));
+function stand(world,hero,secs){
+ let used=0;while(used<secs&&hero.hp>0&&hero.combatUntil>world.time){C.step(world,TICK,{});used+=TICK}
+ return used
+}
+let body=null,debt=0,out=null;
+const wait=secs=>stand(city,body.hero,secs);
+// A hero left behind in a fight, while this page was closed.
+function embody(c){
+ const held=autos()[c],copy=held?.copy;if(!(copy?.fight>0)||!held.tab||body||playing)return 0;
+ // Perhaps another tab is playing him right now. A living game writes every few seconds.
+ if(held.tab!==TAB&&Date.now()-copy.wall<8000){setTimeout(()=>embody(c),8500);return 0}
+ let hero=null;try{hero=C.unpark(city,me,copy)}catch{}if(!hero)return 0;
+ const q=copy.spot;if(q&&[q.x,q.y,q.z].every(Number.isFinite)&&C.open(city,q))Object.assign(hero,{x:q.x,y:q.y,z:q.z});
+ hero.combatUntil=city.time+Math.min(5,copy.fight);body={c,hero};const used=wait(since(copy));watch();return used
+}
+function rest(){
+ const {c,hero}=body,spot={x:hero.x,y:hero.y,z:hero.z},copy=C.park(city,hero,true);body=null;if(!copy)return;
+ Object.assign(copy,{spot,fight:0,wall:Date.now()});putAuto(c,{copy,tab:TAB,claim:autos()[c]?.claim||0},true);paintMenu(true)
+}
+function watch(){
+ if(!body)return;const a=body.hero;
+ if(a.hp<=0){body=null;fell(a);C.leave(city,me);saveCity()}else if(a.combatUntil<=city.time)rest()
+}
+// Died without you: the same end as any other life.
+function fell(a){
+ putAuto(a.c,null,true);mine=null;mark='';L.runs++;L.streak=Math.max(L.streak,a.kills);
+ if(a.kills>=5){L.hall.push({k:a.kills,n:a.name,c:a.c,r:a.ascended?.rank||0,d:new Date().toISOString().slice(0,10)});L.hall.sort((x,y)=>y.k-x.k);L.hall.length=Math.min(10,L.hall.length)}
+ LEGACY.save();if(a.killerId!=null)grudge={id:a.killerId,born:a.killerBorn,name:a.killer};
+ $('title').textContent='Your '+C.classes[a.c].name+' fell while you were away';fallen.replaceChildren((a.slain?.by?'Defeated by '+a.slain.by+' with '+a.slain.spell+'. ':'')+'Level '+a.level+' · '+a.kills+(a.kills===1?' kill':' kills')+'. You left in the middle of a fight.');fallen.hidden=false;paintMenu(true)
+}
+const veil=make('div');veil.id='catchUp';veil.hidden=true;veil.append(make('b','','The city went on without you'),make('span','','Catching up…'));document.body.append(veil);
+// Called when more than a moment passed between two frames.
+function missed(secs){
+ if(mode||LAN)return;
+ if(!playing){if(body){const used=wait(secs);watch();secs-=used}debt=Math.min(600,debt+Math.max(0,secs));return}
+ if(!offline()||p.hp<=0)return;
+ if(out){out.left+=secs;return}
+ const used=p.combatUntil>s.time?stand(s,p,Math.min(LONGEST,secs)):0;clear();
+ if(p.hp<=0){absent=true;return}
+ if(secs-used<2||p.combatUntil>s.time)return;
+ C.leave(s,me,{parked:true});out={left:Math.min(600,secs-used),until:performance.now()+3500,away:secs};veil.hidden=false
+}
+let absent=false;
+function catchUp(){
+ const now=performance.now(),stop=now+(out?40:7);
+ if(out){
+  while(out.left>0&&performance.now()<stop){C.step(s,TICK,{});out.left-=TICK}
+  if(out.left<=0||performance.now()>out.until){
+   s.players.push(p);p.note='You were away '+(out.away<90?Math.round(out.away)+' seconds':Math.round(out.away/60)+' minutes');p.until=s.time+3;out=null;veil.hidden=true
+  }
+ }else if(debt>0&&!playing&&!mode)while(debt>0&&performance.now()<stop){C.step(city,TICK,{});debt-=TICK}
+}
+function away(){if(playing&&!out)autosave(performance.now(),true)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)away()});addEventListener('pagehide',away);
+// Safety copies from before v19.
+try{const all=JSON.parse(localStorage.getItem(OLD)||'null');localStorage.removeItem(OLD);for(const q of Object.values(all||{}))if(q&&[0,1,2].includes(q.c)&&sound1(q,q.c)&&!autos()[q.c])putAuto(q.c,{copy:q,tab:''})}catch{}
+if(!LAN&&city)for(const c of [0,1,2])try{cityAt+=embody(c)*1000}catch{}
+
+// ---------------------------------------------------------------- outfits
+const PRICE=1500,fits=()=>typeof OUTFITS==='undefined'?[]:OUTFITS.list;
+const rule={dawn:['For playing in the early days',()=>true],eternal:['Ascend with all three classes',()=>L.asc.every(n=>n>0)],deathless:['Reach 100 kills in one life',()=>L.streak>=100],godslayer:['Help bring down 3 Ascended',()=>L.falls>=3],prince:[PRICE+'g from your bank',()=>!!L.owned.prince]};
+const open=id=>!id||!!rule[id]?.[1]();
+const worn=c=>open(L.wear[c])?L.wear[c]:'';
+let fitClass=0;
+function outfits(){
+ const box=make('div','outfits');if(!fits().length)return box;
+ const tabs=make('div','fitTabs'),grid=make('div','fitGrid'),note=make('p','','Looks only, no extra power. You still show the weapon you really carry.');
+ const paint=()=>{
+  tabs.replaceChildren(...C.classes.map((a,i)=>{const b=btn(a.name,()=>{fitClass=i;paint()});b.setAttribute('aria-pressed',i===fitClass);return b}));grid.replaceChildren();
+  for(const q of [{id:'',name:'Original'},...fits()]){
+   const free=open(q.id),b=btn('',()=>pick(q.id)),art=make('canvas');art.width=art.height=256;
+   try{outfitPortrait(art,{id:900+fitClass,c:fitClass,level:8,training:true,gear:{weapon:['daybreak-focus','dawnbringer','sunpiercer-focus'][fitClass],shield:'guard-4'},outfit:q.id||undefined})}catch{}
+   b.classList.toggle('shut',!free);b.classList.toggle('on',L.wear[fitClass]===q.id);
+   put(b,art,make('b','',q.name),make('span','',free?L.wear[fitClass]===q.id?'Wearing':'Tap to wear':rule[q.id][0]));grid.append(b)
+  }
+ };
+ async function pick(id){
+  if(open(id)){L.wear[fitClass]=id;LEGACY.save();paint();return}
+  if(id!=='prince')return;
+  if(account?.gold<PRICE||!bankReady){note.textContent='You have '+(account?.gold||0)+'g in your bank. This outfit costs '+PRICE+'g.';return}
+  if(!note.dataset.sure){note.dataset.sure=1;note.textContent='Tap again to buy Merchant Prince for '+PRICE+'g.';return}
+  delete note.dataset.sure;
+  if(await transact({type:'withdraw',amount:PRICE})){L.owned.prince=1;L.wear[fitClass]='prince';LEGACY.save();note.textContent='Merchant Prince is yours, for every class.'}
+  else note.textContent='The bank could not confirm this. Try again.';paint()
+ }
+ fitClass=choice;paint();return put(box,make('h3','','Outfits'),note,tabs,grid)
+}
+
+// ---------------------------------------------------------------- what defeated you
+function recap(){
+ if(mine)drop();
+ again.hidden=!!mode||LAN;again.textContent='Play again · '+C.classes[p.c].name;
+ const list=(p.wounds||[]).slice().sort((a,b)=>b.n-a.n).slice(0,3);if(!list.length)return;
+ const box=$('recap')||make('div');box.id='recap';box.replaceChildren();
+ put(box,make('div','',p.slain?.by?'Defeated by '+p.slain.by+' with '+p.slain.spell:'What hit you'));if(absent){put(box,make('div','','You left in the middle of a fight.'));absent=false}
+ const table=make('table');for(const h of list)table.append(put(make('tr'),make('td','',h.by),make('td','',h.spell),make('td','','−'+Math.round(h.n))));
+ put(box,table);fallen.replaceChildren(box);fallen.hidden=false
+}
+
+// ---------------------------------------------------------------- statistics of this city
+const table=make('table');table.id='cityStats';$('ranks').before(table);
+function stats(){
+ if(!$('board').open||!city?.tally)return;
+ table.replaceChildren(put(make('tr'),...['Class','Kills','Deaths','K/D','Average life','Best'].map(t=>make('th','',t))));
+ city.tally.forEach((q,c)=>table.append(put(make('tr'),...[C.classes[c].name,q.kills,q.deaths,q.deaths?(q.kills/q.deaths).toFixed(2):'–',q.deaths?Math.round(q.secs/q.deaths)+'s':'–',q.best].map(t=>make('td','',t)))));
+}
+
+// ---------------------------------------------------------------- patch notes
+const news=[['v26 The Big Mend',['Mage: Mend now heals 25% of your health, every 12 seconds. It was 40 health every 6. Save it for the right moment.','Paladin: Remedy heals 14% of your health, every 9 seconds. It still clears slows.','Healing an ally with Mend stays the small, quick heal with a 6 second wait. Remedy still shares a little with the nearest ally.','The Mending rune heals 20% of your own health, never less than 90. Allies still get 90.','At full health a heal is not used up any more.']],['v25.2',['Several upgrades ready? The panel stays open after each choice and closes by itself after the last one. Close × still works any time.','Shopping in the street: the shop now sits between the stick and your buttons, so no button covers a price or a buy button any more.']],['v25.1',['The Hunted text no longer covers your hero. ★ Bounty in your status panel now tells you there is a price on your head, and all short messages moved below your hero.','Promotion, level 10: tap the gold button at the top right when it says ✦ Promotion and pick one of two for this life. At level 9 a ✦ shows it is next.']],['v25 The Hunt',['Blood Pact made gods immortal: they healed as fast as the whole city could hit them. A god now heals 20% of his damage with it, mortals keep 30%.','Hunters hunt together. Near a god, or when you just hit one, the hunters leave you alone and you see a sun before their names. Pick one of them as your target and the peace is over.','Your auto-attack no longer turns on fellow hunters, and Target picks the god first.','More hunters join against gods of 50 kills and up. Above 100 kills the city hits harder with every kill the god makes.','The Apocalypse colours the screen less red, so you can see the fight.']],
+['v24 Frost Mage',['Magic Wall: one tap puts a curved wall behind you, turned to whoever chases you. It uses the charges you have. Drag to place a single block yourself.','A Knight can hold you once. Hook, Charge and the rest work as one combo, then you slip out of the grip of every Knight for a few seconds.','Nobody else can break your ice any more. Only your own fire does.','Enemies can be frozen again about 3 seconds after the ice is gone, before that it was nearly 5. A crossed snowflake shows who is still immune.','New choice for the Mage, next to your runes: Fire Mage or Frost Mage. Frost has more control and 15% less damage.']],
+['v23 Second Breath',['Play again: one big button right after you die, same class and runes.','Mana Potion: 8 gold, carry up to two, you start with one. You drink it yourself with a button that only shows when your mana is low. It gives no health.','Shops are cheaper: 15, 40 and 90 gold instead of 25, 60 and 140. Legendaries still cost 320.','Sell weapons and relics you do not want at any shop.']],
+['v22 Own Weapon',['Levels no longer hand you new weapons.','At level 2, 4, 6 and 8 you upgrade your own weapon and choose between two forms; a Knight can also pick a better shield.','Use the Upgrade button.','Only weapons and relics you loot or buy can go into the item vault.']],
+['v21 God War',['New mode in the menu: two teams of six, everyone Ascended.','Hold the shrines on a bridge, a roof and in the tunnels; they move all the time and sometimes one counts double.','You have three gods, then you fight on as a mortal.','Mages can now be healers: two new runes, Radiance and Lifelink, and the Dawn Chalice relic.','Mend and Mending go to the friend who needs it most.']],
+['v20 Living World',[
+ 'The city no longer pauses. When you come back, it plays the time you missed.',
+ 'Leave in the middle of a fight and your character stays behind until the fight is over. He can die without you.',
+ 'Out of combat you are safe the moment you leave.',
+ 'Save and stop works as soon as your fight is over.']],
+['v19 Safe Return',[
+ 'Your character is now saved all the time, wherever you are. Close the game or lose your connection, and continue later.',
+ 'Save and stop works everywhere, not only in a temple.',
+ 'Your characters, vault, bank, records and runes are also kept in your own Claude account, so you can continue on another device.',
+ 'Two living characters per class: the one you play and one you put aside.',
+ 'Fixed: the city and some buttons lost their pictures after the game sat in the background.',
+ 'More room on the screen: the bar above the game is gone.']],
+['v18 Third Rune',[
+ 'Magic Wall has 3 charges. Use them quickly after each other for a real barricade. They come back one by one, every 8 seconds.',
+ 'Pick three runes. The third wakes at 5 kills and stays until you die.',
+ 'Fixed: the Ascended ability did not react while your other thumb was steering. It now has its own icon, sits with your other skills and shows clearly that it works.',
+ 'Fixed: the same problem with Upgrade, Trade, Climb and the other buttons in the city.',
+ 'Frost Nova now freezes everyone right next to you. Your answer to a Knight who gets too close.',
+ 'Six runes got a new use. Shield Bash: shots bounce off you. Chains: your prisoner hits weaker. Embers: no healing in the fire. Disintegrate: steal a wall charge. Snare: marks its victim, ready to pop. Cleanse: slows the closest enemy.',
+ 'Mage: Haste is back to 4 seconds.']],
+['v17 Judged',[
+ 'Paladin: Judged. Hit an enemy twice, then use Volley or an arrow rune: it heals you and your allies nearby. The halo above the enemy shows when.',
+ 'Paladin: arrows of light, a faster Bolt, and Remedy also clears slows and helps an ally.',
+ 'Knight: Charge shakes off slows, and plates of light protect you from far away shots while you close in.',
+ 'Knight: your first Cleave after a Charge slows the enemy, so he cannot walk away.',
+ 'Knight: a Whirl that pops marks or hits two enemies brings Charge back sooner.',
+ 'Attacks and tapped skills now aim ahead of a running enemy. Change direction to dodge.',
+ 'Hunt together: on anyone with 10 or more kills, everybody\'s marks count together.',
+ 'Bots hunt long streaks together, and leave you alone if you are hitting the same target. A streak of 10 or more hit by two enemies at once is Hunted: half healing.',
+ 'Your 10th kill in a life always gives a relic.',
+ 'Stronger: Chains, Disintegrate, Shield Bash, War Cry and Aegis. Clearer: Mending, Veil, Pierce and Venom.',
+ 'Your class button and arrow runes light up when the target is ready to pop.',
+ 'You can see ice and poison on whoever is hurt by it, and the aim guides show the real reach of grown runes.']],
+['v16 Builds',[
+ 'Pick two runes before you start. They are free, never run out and stay with you for that life.',
+ 'Three new runes: Chains, Decoy and Blood Pact.',
+ 'Runes grow at 5 kills, at 15 kills and when you Ascend.',
+ 'Auto-attack: tap an enemy and you keep attacking, also while you run. You can turn it off in Controls.',
+ 'New phone controls: big fixed buttons, no wheel. Tap to cast, hold and drag to aim.',
+ 'Relics: eight items that always help. Wear one. Found on fallen rivals and at merchants.',
+ 'Magic Wall for everyone.',
+ 'A long streak makes you much stronger. New players need to work together to stop you.',
+ 'A kill gives you speed, some health and your movement skill back.',
+ 'Ascension is rare again: 25 kills for everyone, bots too.']],
+['v15 Paths',[
+ 'Class promotions at level 10. Mage: Archmage or Stormcaller. Knight: Crusader or Warlord. Paladin: Royal Paladin or Pathfinder.',
+ 'Save a living character at City Hall or a temple and continue later. One per class. An Ascended can rest anywhere after 20 quiet seconds.',
+ 'Five outfits to earn or buy with banked gold. Looks only. Find them in Legacy.',
+ 'After a defeat you see what hit you.',
+ 'Standings now show how each class is doing in this city.',
+ 'Smarter bots: Mages set up a freeze, and hunters cut off an Ascended who runs.',
+ 'Fixed: the Paladin buttons no longer lie on top of each other in portrait.',
+ 'Fixed: bots no longer get stuck behind walls.',
+ 'The Deathless is now earned at 100 kills, as in the original design.']],
+['v14 Ascension',[
+ '25 kills in one life and you Ascend. The whole city hunts you, and everyone who helps shares the bounty.',
+ 'Seven legendary powers, gear from fallen rivals and merchants, and a vault for 6 items.',
+ 'Legacy: records, achievements, titles and your sun emblem.',
+ 'New spell and melee effects, wings for the Ascended, and new sound.',
+ 'Ascension Trial: try both sides of the hunt right away.']]];
+function openNotes(){
+ const body=make('div','body');for(const [name,list] of news){const ul=make('ul');for(const t of list)ul.append(make('li','',t));put(body,make('h3','',name),ul)}
+ notes.replaceChildren(put(make('header'),make('h2','','Patch notes'),btn('Close',()=>notes.close())),body);notes.showModal();notes.scrollTop=0;
+ L.notes=VERSION;LEGACY.save();newsButton.classList.remove('newDot')
+}
+const newsButton=btn('Patch notes',openNotes);document.querySelector('#menu nav').children[0].after(newsButton);newsButton.classList.toggle('newDot',L.notes!==VERSION);
+
+let slow=0;
+function frame(t){
+ if(playing){p.outfit=worn(p.c)||undefined;if(offline()){if(p.hp<=0){if(mine)drop();if(life.open)life.close()}else autosave(t)}if(life.open)paintLeave()}else{if(out){out=null;veil.hidden=true}watch()}
+ if(!mode&&!LAN){const wall=Date.now(),gap=(wall-cityAt)/1000;cityAt=wall;if(gap>1.5)missed(gap);catchUp()}
+ if(t-slow<300)return;slow=t;if(playing||mode)fallen.hidden=true;if(!playing){paintMenu();stats()}else saved.hidden=second.hidden=true
+}
+return {get claim(){return claim},get out(){return !!out},get body(){return body},forget(c){if(body?.c===c){body=null;C.leave(city,me)}},taken,autos,LIVES,AUTO,describe,leave,enter,frame,recap,outfits,worn,paintMenu,get lives(){return lives()}}
+})();
