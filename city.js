@@ -36,7 +36,7 @@ function FamilyCity(C,{bots=10,mode='Apprentice',now=()=>performance.now()}={}){
  function join(r){
   if(people.size>=MOST_PEOPLE)return {status:409,text:'City full'};
   const p=C.spawn(s,id++,[0,1,2].includes(r?.c)?r.c:0,String(r?.name||'').replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,14)||'Guest',false,people.size%2);
-  arm(p);const key=token();people.set(key,{p,last:now(),received:0,rtt:0,full:true,away:0});
+  arm(p);const key=token();people.set(key,{p,last:now(),received:0,rtt:0});
   return {status:200,json:{token:key,id:p.id,s:JSON.parse(snapshot())}}
  }
  // Whoever leaves in a fight stays in the city until it is over.
@@ -70,13 +70,11 @@ function FamilyCity(C,{bots=10,mode='Apprentice',now=()=>performance.now()}={}){
   busy=busy*.95+(now()-t0)*.05
  }
  // One difference for everybody. Whoever missed a packet, or is new, gets the whole city once.
- function publish(send){
-  if(!people.size)return;
-  const cur=JSON.parse(snapshot());n++;let diff=null,full=null;
-  const whole=()=>full??=JSON.stringify({sf:1,n,full:cur});
-  if(base){diff=JSON.stringify({sf:1,n,base:n-1,ops:deltaOps(base,cur)})}
-  for(const [key,a] of people){const ok=send(key,()=>a.full||!diff?whole():diff,a.full||!diff);a.full=!ok}
-  base=cur
+ function packet(whole){
+  if(!people.size){base=null;return null}
+  const cur=JSON.parse(snapshot());n++;
+  const out={diff:base?JSON.stringify({sf:1,n,base:n-1,ops:deltaOps(base,cur)}):null,full:whole||!base?JSON.stringify({sf:1,n,full:cur}):null};
+  base=cur;return out
  }
  function deltaOps(before,after,path=[],ops=[]){
   if(before===after)return ops;
@@ -86,6 +84,31 @@ function FamilyCity(C,{bots=10,mode='Apprentice',now=()=>performance.now()}={}){
   return ops
  }
  setBots(want);
- return {s,people,inputs,join,remove,input,step,publish,setBots,setMode:m=>{s.botMode=m},awake:()=>{for(const a of people.values())a.last=now()},resync:key=>{const a=people.get(key);if(a)a.full=true},rtt:(key,ms)=>{const a=people.get(key);if(a)a.rtt=a.rtt?a.rtt*.8+ms*.2:ms},work:()=>busy,bots:()=>want}
+ return {s,people,inputs,join,remove,input,step,packet,setBots,setMode:m=>{s.botMode=m},awake:()=>{for(const a of people.values())a.last=now()},rtt:(key,ms)=>{const a=people.get(key);if(a)a.rtt=a.rtt?a.rtt*.8+ms*.2:ms},work:()=>busy,bots:()=>want}
 }
-if(typeof module!=='undefined')module.exports={FamilyCity,BEST,START_LEVEL};
+// The engine: runs the city and speaks only in messages, so it can live in a worker on its own core.
+function CityEngine(C,post,settings){
+ const city=FamilyCity(C,settings),dt=1/30,now=()=>performance.now();let next=now()+33,whole=true,faults=0,told=0,stopped=false;
+ const pump=()=>{
+  if(stopped)return;
+  const t=now();if(t-next>400){next=t;city.awake()} // back from the lock screen: go on, and keep everybody in
+  let n=0;
+  // One bad moment may never stop the city for everyone.
+  try{while(now()>=next&&n<6){next+=1000*dt;n++;city.step(dt)}
+   if(n){const q=city.packet(whole);if(q){whole=false;post({k:'snap',...q})}}
+   if(t-told>500){told=t;post({k:'news',people:[...city.people].map(([key,a])=>({key,name:a.p.name,rtt:a.rtt})),work:city.work(),faults})}
+  }catch(e){faults++;post({k:'fault',text:String(e?.stack||e).slice(0,400)})}
+  setTimeout(pump,Math.max(1,next-now()))
+ };setTimeout(pump,30);
+ const told2=()=>{told=0};
+ return m=>{
+  if(m.k==='in'){if(!city.input(m.key,m.r))post({k:'gone',key:m.key})}
+  else if(m.k==='whole')whole=true;
+  else if(m.k==='rtt')city.rtt(m.key,m.ms);
+  else if(m.k==='open'){const a=city.people.get(m.key);if(a){a.last=now();post({k:'opened',key:m.key})}else post({k:'gone',key:m.key})}
+  else if(m.k==='ask'){let r={status:404,text:''};if(m.path==='/join')r=city.join(m.data);else if(m.path==='/leave'){city.remove(m.data?.token);r={status:200,text:'ok'}}told2();post({k:'answer',id:m.id,r})}
+  else if(m.k==='bots')city.setBots(m.v);else if(m.k==='mode')city.setMode(m.v);else if(m.k==='awake')city.awake();
+  else if(m.k==='test')Function('city','C',m.code)(city,C);else if(m.k==='stop')stopped=true
+ }
+}
+if(typeof module!=='undefined')module.exports={CityEngine,FamilyCity,BEST,START_LEVEL};

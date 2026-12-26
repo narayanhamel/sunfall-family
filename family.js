@@ -47,23 +47,26 @@ const line=el('div'),state=el('span'),dot=el('i'),word=el('span'),more=el('butto
 line.id='famLine';dot.id='famDot';invite.id='invite';away.id='famAway';away.hidden=true;$('hud').append(away);
 state.append(dot,word);line.append(state,more);city.append(line,invite);more.onclick=()=>{city.classList.toggle('small');more.textContent=city.classList.contains('small')?'Invite':'Hide'};
 let good=false,note='';NET.watch((t,ok)=>{note=t;good=!!ok});
-function people(){const list=NET.hosting?[...NET.city.people.values()].map(a=>a.p.name):playing?s.players.filter(a=>!a.bot).map(a=>a.name):[];return list}
+function people(){const list=NET.hosting?NET.people().map(a=>a.name):playing?s.players.filter(a=>!a.bot).map(a=>a.name):[];return list}
 setInterval(()=>{
  dot.className=good?'ok':'';const list=people();word.textContent=note+(NET.hosting?list.length?' · '+list.join(', '):' · nobody is playing yet':'');
- const lost=playing&&(NET.away()||reconnecting);away.hidden=!lost;if(lost)away.textContent=NET.away()?'The host’s phone is away. The city waits…':'Connection lost. Coming back…'
+ const lost=playing&&(reconnecting||performance.now()-lastPacket>1800);away.hidden=!lost;if(lost)away.textContent=NET.away()?'The host’s phone is away. The city waits…':'Connection lost. Coming back…'
 },500);
 
 // ---------------------------------------------------------------- how good is the connection? Tap for more.
 const ping=el('button');ping.id='ping';let wide=false,was={packets:0,bytes:0,at:performance.now()};ping.onclick=()=>{wide=!wide;tell()};$('hud').append(ping);
+// Average fps hides short freezes, so count them: the longest wait, and how many pictures came late.
+const waits=[];let seenAt=0;{const look=t=>{if(playing&&drawnAt!==seenAt){if(seenAt&&t-seenAt<1000)waits.push([t,drawnAt-seenAt]);seenAt=drawnAt;while(waits.length&&t-waits[0][0]>10000)waits.shift()}requestAnimationFrame(look)};requestAnimationFrame(look)}
+const slowest=()=>'Longest wait '+Math.round(Math.max(0,...waits.map(w=>w[1])))+' ms · late '+waits.filter(w=>w[1]>30).length+' in 10 s';
 function tell(){
  const n=NET.stats,t=performance.now(),dt=(t-was.at)/1000,rate=(n.packets-was.packets)/dt,kb=(n.bytes-was.bytes)/dt/1024;if(dt>.9)was={packets:n.packets,bytes:n.bytes,at:t,rate,kb};
  const ms=v=>v==null?'…':Math.round(v)+' ms';let lines,worst;
  if(NET.hosting){
-  const all=[...NET.city.people.values()].filter(a=>NET.lines.has([...NET.city.people].find(q=>q[1]===a)[0])),top=Math.max(0,...all.map(a=>a.rtt));worst=top;
-  lines=['Host · '+(all.length?ms(top):'no guests')+' · '+fps+' fps'];if(wide)lines.push(...all.map(a=>a.p.name+'  '+ms(a.rtt||null)),'City '+NET.city.work().toFixed(1)+' ms per step','Skipped '+n.skipped+(n.faults?' · faults '+n.faults:''))
+  const all=NET.people().filter(a=>NET.lines.has(a.key)),top=Math.max(0,...all.map(a=>a.rtt));worst=top;
+  lines=['Host · '+(all.length?ms(top):'no guests')+' · '+fps+' fps'];if(wide)lines.push(...all.map(a=>a.name+'  '+ms(a.rtt||null)),'City '+NET.news().work.toFixed(1)+' ms per step','Skipped '+n.skipped+(NET.news().faults?' · faults '+NET.news().faults:''),NET.own?'City on its own core':'City on the drawing core',slowest())
  }else{
   worst=n.ping;lines=[ms(n.ping)+' · '+fps+' fps'];
-  if(wide)lines.push('Uneven '+ms(n.jitter*1000),'Smoothing '+ms(n.delay*1000),'Updates '+Math.round(was.rate??rate)+' per s','Data '+Math.round(was.kb??kb)+' KB per s','Line '+(n.path||'…'))
+  if(wide)lines.push('Uneven '+ms(n.jitter*1000),'Smoothing '+ms(n.delay*1000),'Updates '+Math.round(was.rate??rate)+' per s','Data '+Math.round(was.kb??kb)+' KB per s','Line '+(n.path||'…'),slowest())
  }
  ping.textContent=lines.join('\n');ping.className=worst>180?'bad':worst>90?'warn':''
 }
@@ -82,8 +85,8 @@ function openCity(c){
  buttons.append(copy);if(navigator.share)buttons.append(share);
  const pick=(label,key,now,options,use)=>{const l=el('label','',label),n=el('select');for(const [v,t] of options){const o=el('option','',t);o.value=v;n.append(o)}n.value=String(now);n.onchange=()=>{put(key,n.value);use(n.value)};l.append(n);return l};
  const settings=el('div','famRow');
- settings.append(pick('Bots','bots',bots,[[0,'None'],[4,'A few (4)'],[10,'Normal (10)'],[14,'Full city (14)']],v=>NET.city.setBots(Number(v))),
-  pick('Bots are','mode',mode,[['Apprentice','Easy'],['Experienced','Normal'],['Elite','Hard']],v=>NET.city.setMode(v)));
+ settings.append(pick('Bots','bots',bots,[[0,'None'],[4,'A few (4)'],[10,'Normal (10)'],[14,'Full city (14)']],v=>NET.setBots(Number(v))),
+  pick('Bots are','mode',mode,[['Apprentice','Easy'],['Experienced','Normal'],['Elite','Hard']],v=>NET.setMode(v)));
  invite.append(el('p','','Let everyone scan this with their camera, or send the link.'),qr,text,buttons,settings,el('p','','Your phone runs the city. Keep this page open and the screen on: if you leave, everyone waits.'))
 }
 function visit(c){
@@ -98,7 +101,7 @@ function start(){
  go.onclick=()=>openCity(mine||fresh());
  box.placeholder='Code';box.maxLength=5;box.setAttribute('aria-label','City code');box.autocomplete='off';form.append(box,join);
  form.onsubmit=e=>{e.preventDefault();const v=clean(box.value);if(v.length===5)visit(v)};
- gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.2'))
+ gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.3'))
 }
 addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==NET.code)location.reload()});
 start();
