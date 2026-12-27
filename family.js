@@ -18,6 +18,11 @@ const css=el('style');css.textContent=`
 #qr{width:min(230px,58vw);aspect-ratio:1;margin:12px auto 6px;padding:10px;background:#fff;border-radius:8px;box-sizing:border-box}#qr svg{display:block;width:100%;height:100%}
 #famLink{font-size:14px;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .famRow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}#city label{display:flex;flex-direction:column;gap:4px;font-size:14px;text-align:left}#city select{min-height:44px;font-size:16px}
+#famSkins{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;width:min(720px,96%);margin:10px auto 4px}@media(max-width:600px){#famSkins{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#famSkins button{display:flex;flex-direction:column;align-items:center;gap:0;min-height:88px;padding:2px 2px 6px;font:600 12px/1.15 system-ui;letter-spacing:0;text-transform:none;color:#d9e0dd;background:radial-gradient(ellipse at 50% 35%,#24485a,#0d1a26 75%);border:2px solid #ffffff1c;border-radius:9px}
+#famSkins button[aria-pressed=true]{border-color:#ffd98a;color:#ffe9b8;box-shadow:0 0 14px #ffc45a66}#famSkins canvas,#famGrow canvas{position:static;inset:auto;height:auto}#famSkins canvas{width:min(100%,74px);aspect-ratio:1;pointer-events:none}
+#famGrow{display:flex;justify-content:center;align-items:flex-end;gap:2px;margin:2px auto 0;color:#c9d3d2;font-size:12px}#famGrow div{width:min(19%,92px);text-align:center}#famGrow canvas{width:100%;aspect-ratio:1;display:block;pointer-events:none}#famGrow div:last-child{color:#ffd98a;font-weight:700;width:min(24%,118px)}
+#famSkins canvas,#famGrow canvas{-webkit-mask-image:radial-gradient(closest-side,#000 86%,#0000);mask-image:radial-gradient(closest-side,#000 86%,#0000)}#menu:not(.gate) .row:has(#enter){position:sticky;bottom:0;z-index:4;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:linear-gradient(#0a121a00,#0a121af2 30%)}
 #famKit{margin:4px auto 10px;font-size:15px;color:#ffe2a5;text-align:center}
 #menu .row{flex-wrap:wrap}#menu .row #name{font-size:16px;min-height:52px}#menu .row #enter{min-height:56px;font-size:19px}
 #famAway{position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:12;padding:10px 18px;border-radius:9px;background:#09121ef0;border:1px solid #dcb771;color:#ffe2a5;font-size:15px;text-align:center}#famAway[hidden]{display:none}
@@ -28,14 +33,27 @@ document.head.append(css);
 const article=document.querySelector('#menu article'),row=$('name').closest('.row'),kitLine=el('div'),city=el('section'),gate=el('section');
 kitLine.id='famKit';city.id='city';city.hidden=true;gate.id='gate';
 $('name').value=get('name')||'';$('name').placeholder='Your name';$('name').addEventListener('change',()=>put('name',$('name').value.trim()));
-row.before(kitLine);$('cards').before(city);article.prepend(gate);
+row.before(kitLine);
+// ---------------------------------------------------------------- pick a skin, see how it grows
+const skins=el('div'),grow=el('div'),SKINS=[{id:'',name:'Original'},...OUTFITS.list],WEAPON=['daybreak-focus','dawnbringer','sunpiercer-focus'];skins.id='famSkins';grow.id='famGrow';kitLine.before(skins,grow);
+let skin=get('skin');if(skin===null||!SKINS.some(q=>q.id===skin)){skin=OUTFITS.list[Math.random()*OUTFITS.list.length|0].id;put('skin',skin)}
+const wear=()=>{const w=LEGACY.data.wear;for(const c of [0,1,2])w[c]=skin};
+const portrait=(id,level,god)=>{const c=el('canvas');c.width=c.height=220;try{outfitPortrait(c,{id:choice,c:choice,level,training:true,outfit:id||undefined,ascended:god?{at:-9,rank:1}:null,gear:level>7?{weapon:WEAPON[choice],shield:'guard-4'}:{}})}catch{}return c};
+let drawn='';
+function paintSkins(){
+ if(playing)return;const key=[choice,skin,OUTFITS.cost()[0],SKINS.filter(q=>OUTFITS.ready({outfit:q.id||undefined})).length,!!wardrobe.regalia,OUTFITS.ready({ascended:{}})].join();if(key===drawn)return;drawn=key;
+ skins.replaceChildren(...SKINS.map(q=>{const b=el('button');b.type='button';b.setAttribute('aria-pressed',q.id===skin);b.append(portrait(q.id,8),el('span','',q.name));b.onclick=()=>{skin=q.id;put('skin',skin);wear();refreshPortraits();paintSkins()};return b}));
+ grow.replaceChildren(...[[1,'Level 1'],[4,'Level 4'],[6,'Level 6'],[8,'Level 8'],[9,'25 kills',1]].map(([l,t,god])=>{const d=el('div');d.append(portrait(skin,l,god),el('span','',t));return d}))
+}
+wear();$('cards').before(city);article.prepend(gate);
 const heroes=['Fire from a distance. Easy to start with.','Strong and close by. Hard to take down.','Bow and arrow. Fast, and stays alive long.'];
 let shown=null;
 function kit(){
  if(shown===choice)return;shown=choice;const q=BEST[choice],name=id=>C.runeBook[id].name;
  kitLine.textContent=heroes[choice]+' Strongest setup is ready: '+q.runes.map(name).join(', ')+' and '+C.gearFind(q.relic).name+'.'
 }
-setInterval(()=>{kit();if(!playing&&$('enter').textContent!=='Play →')$('enter').textContent='Play →'},200);
+refreshPortraits();
+setInterval(()=>{kit();paintSkins();if(!playing&&$('enter').textContent!=='Play →')$('enter').textContent='Play →'},200);
 const enter=$('enter').onclick;$('enter').onclick=()=>{put('name',$('name').value.trim());awake();return enter()};
 
 // ---------------------------------------------------------------- keep the screen on: a sleeping host stops the city
@@ -101,7 +119,7 @@ function start(){
  go.onclick=()=>openCity(mine||fresh());
  box.placeholder='Code';box.maxLength=5;box.setAttribute('aria-label','City code');box.autocomplete='off';form.append(box,join);
  form.onsubmit=e=>{e.preventDefault();const v=clean(box.value);if(v.length===5)visit(v)};
- gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.4.1'))
+ gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.5'))
 }
 addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==NET.code)location.reload()});
 start();

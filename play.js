@@ -105,7 +105,7 @@ $('enter').onclick=async()=>{
  if(!mode&&!LAN&&typeof SAVES!=='undefined'){if(!SAVES.ready)$('title').textContent='Loading your characters…';await SAVES.wait();if(playing)return}
  previous={};lastHP=0;$('atlas').hidden=true;loadDesktop();let name=characterName(),side=$('side').selectedIndex;
  if(LAN){try{
- let r=await NET.fetch('/join',{method:'POST',body:JSON.stringify({name,side,c:choice,pack:$('pack').selectedIndex,runes:typeof BUILDS!=='undefined'?BUILDS.chosen(choice):undefined,school:typeof BUILDS!=='undefined'?BUILDS.school(choice):0})});if(r.status===409){$('title').textContent=(await r.text()).includes('Match in progress')?'Match in progress · Wait for the next lobby':'City full · 10 players';return}if(!r.ok)throw Error('Join rejected');let a=await r.json();me=a.id;s=a.s;window.token=a.token;seq=0;pending=[];sending=false;saved=0;unsent=[];correctionX=correctionY=0;visualReset();visualPush(s);
+ let r=await NET.fetch('/join',{method:'POST',body:JSON.stringify({name,side,c:choice,outfit:typeof PATHS==='undefined'?undefined:PATHS.worn(choice)||undefined,pack:$('pack').selectedIndex,runes:typeof BUILDS!=='undefined'?BUILDS.chosen(choice):undefined,school:typeof BUILDS!=='undefined'?BUILDS.school(choice):0})});if(r.status===409){$('title').textContent=(await r.text()).includes('Match in progress')?'Match in progress · Wait for the next lobby':'City full · 10 players';return}if(!r.ok)throw Error('Join rejected');let a=await r.json();me=a.id;s=a.s;window.token=a.token;seq=0;pending=[];sending=false;saved=0;unsent=[];correctionX=correctionY=0;visualReset();visualPush(s);
  connectGame();
  }catch{$('title').textContent=REMOTE?'Reopen your invitation link':'Cannot reach the city · Try again';return}}
  else if(mode===4)s=WAR.create(name);else{s=mode?C.create():city;const back=typeof PATHS==='undefined'?false:PATHS.enter(s);if(back===null)return;if(!back)C.equip(C.spawn(s,me,choice,name,false,side),$('pack').selectedIndex,typeof BUILDS!=='undefined'?BUILDS.chosen(choice):undefined,typeof BUILDS!=='undefined'?BUILDS.school(choice):0)}
@@ -1346,7 +1346,7 @@ function refreshPortraits(){
  for(const [cls,card] of [...$('cards').children].entries()){
   const portrait=card.querySelector('.heroArt');
   const weapon=['daybreak-focus','dawnbringer','sunpiercer-focus'][cls];
-  const model={id:cls,c:cls,level:8,training:true,gear:{weapon,shield:'guard-4'}};
+  const model={id:cls,c:cls,level:8,training:true,outfit:typeof PATHS==='undefined'?undefined:PATHS.worn(cls)||undefined,gear:{weapon,shield:'guard-4'}};
   outfitPortrait(portrait,model)
  }
  if($('backpack').open)backpackHUD(true)

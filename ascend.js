@@ -100,17 +100,20 @@ function disc(a,t,rank){
  if(rank>=4)for(let i=0;i<rank-1;i++){const q=t*.9+i*TAU/(rank-1);put(smallSun(),Math.cos(q)*(r+17),y+Math.sin(q)*(r+17),t*2)}
 }
 const isBack=a=>Math.sin(a.angle)<-.72;
+// The painted god brings his own wings and crown. Until his sheet is loaded the drawn ones stand in.
+const painted=a=>typeof OUTFITS!=='undefined'&&OUTFITS.ready(a);
+function suns(a,t,rank){if(rank>=4)for(let i=0;i<rank-1;i++){const q=t*.9+i*TAU/(rank-1);put(smallSun(),Math.cos(q)*30,-27+Math.sin(q)*30,t*2)}}
 function under(a,t){
  if(!a.ascended)return;const rank=rankOf(a),r=20+rank*4;
  g.save();g.globalAlpha*=.62+.08*Math.sin(t*2);put(seal(a.c,r,rank),0,0,t*.22);if(rank>=3)put(seal(a.c,Math.round(r*.66),1),0,0,-t*.4);g.restore();
  glowAt(0,-14,46+rank*5,TONE[a.c].mid,.34);
- g.save();const s=scaleOf(a);g.scale(s,s);g.translate(0,Math.sin(t*3+a.id)*.34);if(!isBack(a))wings(a,t,rank);disc(a,t,rank);
+ g.save();const s=scaleOf(a);g.scale(s,s);g.translate(0,Math.sin(t*3+a.id)*.34);if(painted(a)){glowAt(0,-24,44+rank*5,'#ffb23c',.5+.08*Math.sin(t*2.6));suns(a,t,rank);g.restore();return}if(!isBack(a))wings(a,t,rank);disc(a,t,rank);
  // a soft dark hollow keeps the painted hero readable against his own light
  for(const y of [-10,-25])glowAt(0,y,21,'#1a0c16',.62);g.restore();
 }
 function over(a,t){
  if(!a.ascended)return;const rank=rankOf(a),k=TONE[a.c],s=scaleOf(a);g.save();g.scale(s,s);
- if(isBack(a)){g.save();g.globalAlpha*=.94;wings(a,t,rank);g.restore()}
+ if(isBack(a)&&!painted(a)){g.save();g.globalAlpha*=.94;wings(a,t,rank);g.restore()}
  // sparks that climb along the body; no more than a handful
  for(let i=0;i<3+rank;i++){const q=((t*.55+hash(i+a.id))%1),x=Math.sin(i*2.4+t*.9)*(12+i*1.6);glint(x,-2-q*46,2.1*Math.sin(Math.PI*q),i%2?k.lit:'#ffe9a0')}
  const u=(t-(a.ascended.at??-9))/1.1;if(u>=0&&u<1){const f=1-u;glowAt(0,-18,40+70*u,'#fff0b0',.9*f);g.globalAlpha*=f;ring(0,-10,20+70*ez(u),'#ffe9a8',4*f+.5)}
@@ -313,7 +316,7 @@ function charm(a,t){
 }
 // A decoy is the owner's own hero on the run. Rivals see name and health too; the owner sees through it.
 // One aqua silhouette per look, so a decoy costs one hero drawing and one picture.
-function shade(d){const back=Math.sin(d.angle)<-.72,ready=typeof wardrobe!=='undefined'&&!!wardrobe.regalia;return sprite('shade'+[d.c,regaliaTier(d),d.outfit||'',d.promotion||'',back,ready],80,72,40,62,()=>{fighter({...d,angle:back?-1.2:.9,cd:d.cd.map(()=>0),bookCD:[],runeCD:[]},1.35);g.globalCompositeOperation='source-atop';g.fillStyle='#3fe6d8c8';g.fillRect(-40,-62,80,72)},3)}
+function shade(d){const back=Math.sin(d.angle)<-.72,ready=typeof wardrobe!=='undefined'&&!!wardrobe.regalia&&painted(d);return sprite('shade'+[d.c,regaliaTier(d),d.outfit||'',d.promotion||'',back,ready],80,72,40,62,()=>{fighter({...d,angle:back?-1.2:.9,cd:d.cd.map(()=>0),bookCD:[],runeCD:[]},1.35);g.globalCompositeOperation='source-atop';g.fillStyle='#3fe6d8c8';g.fillRect(-40,-62,80,72)},3)}
 const doubles=new Map();
 function decoy(q,s,p,t){
  const o=s.players.find(a=>a.id===q.owner);if(!o)return;let d=doubles.get(q.id);if(!d){if(doubles.size>24)doubles.clear();doubles.set(q.id,d={})}

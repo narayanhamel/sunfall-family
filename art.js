@@ -1696,7 +1696,7 @@ function paintedFighter(a,t,step,pace,attack,back,inlay){
  const dy=-Math.abs(step)*1.25+Math.sin(t*3+a.id)*.34,lean=attack*(cls===1?2:1.05);
  const hand=cls===1?10.3:cls===2?13.5:11.2,handY=cls===1?-8.3:cls===2?-12.4:-10.3;
  const weapon=C.gearItem(a,'weapon'),shield=cls===1&&C.gearItem(a,'shield');
- const wear=dress(),look=a.outfit&&wear?wear.look(a,cls,tier,back):null,dyed=look?wear.tone(a.outfit)[0]:null;
+ const wear=dress(),look=wear?wear.look(a,cls,tier,back):null,dyed=look?wear.tone(look.id)?.[0]:null;
  const radial=tier===3,shade=dyed||['#74ddff','#ffc45c','#61ffb2'][cls];
  if(radial)artGlow(0,-18,27,shade,.32+.06*Math.sin(t*3));
  function swordArm(){
@@ -1722,11 +1722,11 @@ function paintedFighter(a,t,step,pace,attack,back,inlay){
   weaponLayer(shield,attack,null,t);g.restore()
  }
  g.save();g.translate(lean,dy);g.rotate(.026*step+attack*.042);
- if(a.promotion&&wear)wear.mark(a,t,cls,back,false,pace);
+ if(a.promotion&&wear&&!look?.god)wear.mark(a,t,cls,back,false,pace);
  if(back){shieldArm();swordArm()}
  // Only the two boot regions move independently. Keep the head, torso and
  // contour of the cape intact; the same frame and direction drive both arms.
- if(look)wear.body(look,scale,pace,step);
+ if(look)wear.body(look,scale,pace,step,look.god?.07+.10*Math.sin(t*2.6+a.id):0);
  else if(pace>.04){
   const cut=foot-17,inner=49;
   for(let d of [-1,1]){
@@ -1737,8 +1737,8 @@ function paintedFighter(a,t,step,pace,attack,back,inlay){
   }
   g.drawImage(body,sx,sy,256,bodyH-16,left,-bodyH*scale,256*scale,(bodyH-16)*scale)
  }else g.drawImage(body,sx,sy,256,bodyH+1,left,-bodyH*scale,256*scale,(bodyH+1)*scale);
- crownLights(a,t,tier,back,dyed);if(look)wear.live(a,t,cls,back);
- if(a.promotion&&wear)wear.mark(a,t,cls,back,true,pace);
+ crownLights(a,t,tier,back,dyed);
+ if(a.promotion&&wear&&!look?.god)wear.mark(a,t,cls,back,true,pace);
  if(!back){shieldArm();swordArm()}
  g.restore()
 }

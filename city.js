@@ -37,7 +37,7 @@ function FamilyCity(C,{bots=10,mode='Apprentice',now=()=>performance.now()}={}){
  function join(r){
   if(people.size>=MOST_PEOPLE)return {status:409,text:'City full'};
   const p=C.spawn(s,id++,[0,1,2].includes(r?.c)?r.c:0,String(r?.name||'').replace(/[^a-zA-Z0-9 _-]/g,'').trim().slice(0,14)||'Guest',false,people.size%2);
-  arm(p);const key=token();people.set(key,{p,last:now(),received:0,rtt:0,ack:0,cid:0,ready:false,wholeAt:-1e9,loss:0});
+  arm(p);if(/^[a-z]{3,12}$/.test(r?.outfit||''))p.outfit=r.outfit;const key=token();people.set(key,{p,last:now(),received:0,rtt:0,ack:0,cid:0,ready:false,wholeAt:-1e9,loss:0});
   return {status:200,json:{token:key,id:p.id,s:JSON.parse(snapshot())}}
  }
  // Whoever leaves in a fight stays in the city until it is over.
