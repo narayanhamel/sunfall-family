@@ -67,12 +67,13 @@ function seaFill(left,right,up,bottom){
   for(let x=Math.floor(left/SEA_TILE)*SEA_TILE;x<right;x+=SEA_TILE)
    g.drawImage(tile,x,y,SEA_TILE,SEA_TILE);
 }
-// The owner's painted city objects: city.webp, 4 x 3 cells. Until it is loaded the drawn ones stand in.
-const CITY=['merchant','gold','wall','lantern','crate','grate','stairs','boat','tree0','tree1','tree2','temple'];
+// The owner's painted city objects: city.webp, 3 x 2 cells. Until it is loaded the drawn ones stand in.
+// His picks of 27 Dec 2026: merchant, stairs, trees and temple stay drawn until he paints new ones. Add a name here when it arrives.
+const CITY=['gold','lantern','crate','boat','wall','grate'];
 let cityAtlas=null,cityPainted=false;
 function cityPic(name,x,y,w,h=w){
- if(!cityPainted)return false;const i=CITY.indexOf(name),z=cityAtlas.naturalWidth/4,q=g.imageSmoothingQuality;
- g.imageSmoothingQuality='high';g.drawImage(cityAtlas,i%4*z+.5,Math.floor(i/4)*z+.5,z-1,z-1,x,y,w,h);g.imageSmoothingQuality=q;return true
+ const i=CITY.indexOf(name);if(!cityPainted||i<0)return false;const z=cityAtlas.naturalWidth/3,q=g.imageSmoothingQuality;
+ g.imageSmoothingQuality='high';g.drawImage(cityAtlas,i%3*z+.5,Math.floor(i/3)*z+.5,z-1,z-1,x,y,w,h);g.imageSmoothingQuality=q;return true
 }
 function initArtMaterials(){
  if(typeof Image==='undefined')return;
@@ -2101,7 +2102,7 @@ function actor(a,t){
  const god=a.ascended&&asc();
  if(god&&s.wraths?.length)asc().windup(a,s,t,false);if(asc()&&a.plates?.until>t)asc().plates(a,s,t,false);if(asc()&&a.pact?.until>t)asc().pact(a,t,false);if(asc()&&a.bound?.until>t)asc().cuffs(a,t,false);
  g.save();if(a.veil>t)g.globalAlpha=.48;
- if(god){god.under(a,t);const k=god.scale(a);g.save();g.scale(k,k);fighter(a,t);g.restore();god.over(a,t)}else fighter(a,t);if(asc()){asc().charm(a,t);asc().ailing(a,t)}g.restore();
+ if(god){god.under(a,t);const k=god.scale(a);g.save();g.scale(k,k);fighter(a,t);g.restore();god.over(a,t)}else fighter(a,t);if(asc())asc().ailing(a,t);g.restore();
  if(asc()&&a.ascended&&s.wraths?.length)asc().windup(a,s,t,true);if(self&&asc())asc().wallTick(a,t);
  if(asc()&&a.plates?.until>t)asc().plates(a,s,t,true);if(asc()&&a.hunted>t)asc().hunted(a,t);if(asc()&&a.pact?.until>t)asc().pact(a,t,true);if(asc()&&a.bound?.until>t)asc().cuffs(a,t,true);
  const hid=(self||p.focus===a.id&&!C.allied(p,a)&&Math.hypot(a.x-p.x,a.y-p.y)<9)&&fxOn()&&SFX.covered?.(a);
@@ -2135,7 +2136,7 @@ function actor(a,t){
  if(!fxOn()&&a.guard>t)vxWard(t,21,'guard');
  g.save();g.translate(0,-6-(god?god.lift(a):a.promotion?4:0));
  const plate=(isRival(a)?'⚔ ':typeof BUILDS!=='undefined'&&!self&&a.posse!=null&&BUILDS.comrade(a)?'☀ ':'')+a.name+(a.kills>=3&&a.godsLeft==null?'  ★'+a.kills:''),title=god?a.ascended.name||'Ascended':a.title;
- if(title)label(god?String(title).toUpperCase():String(title),0,-59,god?'#ffcf62':'#e3cf9f',7.5);
+ if(title&&god)label(god?String(title).toUpperCase():String(title),0,-59,god?'#ffcf62':'#e3cf9f',7.5);
  if(a.rays&&asc())nameSun(a.rays,plate);
  label(plate,0,-48,god&&!self&&a.team==null?'#ffe6a6':a.team!=null?(a.team?'#ff8080':'#80baff'):self?'#a2ffe1':isRival(a)?'#ffcd73':'white',9);const bar=()=>{rect(-16,-45,32,5,'#070d14');rect(-15,-44,30,3,'#493843');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),3,self?'#8fd7aa':'#df7770');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),1,self?'#d6f5d9':'#ffd2a6')};if(!(fxOn()&&SFX.later(bar)))bar();g.restore()
 }
@@ -2292,7 +2293,7 @@ function paintFrame(s,p){
   add(m,()=>{
    cityProp('shop'+m.name,-48,-52,91,92,()=>shop(m));
    if(!s.duel){
-    label('◆ '+m.name,-4,cityPainted?-49:-29,'#92ffcf',10)
+    label('◆ '+m.name,CITY.includes('merchant')?-4:0,CITY.includes('merchant')&&cityPainted?-49:-29,'#92ffcf',10)
    }
   })
  }

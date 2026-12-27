@@ -119,7 +119,7 @@ function start(){
  go.onclick=()=>openCity(mine||fresh());
  box.placeholder='Code';box.maxLength=5;box.setAttribute('aria-label','City code');box.autocomplete='off';form.append(box,join);
  form.onsubmit=e=>{e.preventDefault();const v=clean(box.value);if(v.length===5)visit(v)};
- gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.6'))
+ gate.append(el('h1','','SUNFALL'),el('p','','One person starts the city. Everyone else joins on their own phone.'),go,el('p','','Got a code instead?'),form,el('p','','Version 1.7'))
 }
 addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==NET.code)location.reload()});
 start();

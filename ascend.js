@@ -257,9 +257,9 @@ function wallTick(a,t){
  if(!a.runes||!C.wallCharges)return;const n=C.wallCharges(a,t)?.n;if(!(n>=0))return;const w=wallSeen;if(!w||w.life!==a.life||w.id!==a.id||t<w.t)return void(wallSeen={id:a.id,life:a.life,n,t,at:-9});if(n>w.n)w.at=t;w.n=n;w.t=t;
  const u=(t-w.at)/.45;if(u<1){const k=1-u;g.save();g.globalAlpha*=k;ring(0,0,13+9*ez(u*1.6),'#2a1448',3.4);ring(0,0,13+9*ez(u*1.6),'#c9a4ff',1.8);const y=-4-13*ez(u);for(const [x,h] of [[-4.3,0],[4.3,0],[0,-5.2]]){rect(x-4.4,y+h-2.8,8.8,5.6,'#1c0f30');rect(x-3.5,y+h-1.9,7,3.8,'#9a6cf0');rect(x-3.5,y+h-1.9,7,1.2,'#e8d8ff')}g.restore()}
 }
-// Hunted: healing is halved. A cracked heart beside the health bar; the word only for yourself.
+// Hunted: healing is halved. A cracked heart beside the health bar.
 const heartArt=()=>sprite('hunted',15,14,7.5,7,()=>{const H=k=>{g.beginPath();g.moveTo(0,5.4*k);g.bezierCurveTo(-7.4*k,.4*k,-5.6*k,-5.8*k,-2.6*k,-4.9*k);g.quadraticCurveTo(-.7*k,-4.5*k,0,-2.4*k);g.quadraticCurveTo(.7*k,-4.5*k,2.6*k,-4.9*k);g.bezierCurveTo(5.6*k,-5.8*k,7.4*k,.4*k,0,5.4*k)};H(1);g.strokeStyle='#1c0610';g.lineWidth=2.4;g.stroke();g.fillStyle=grad(-4,-5,4,5,[[0,'#ff9a90'],[.45,'#e02838'],[1,'#7a0c20']]);g.fill();g.strokeStyle='#1c0610';g.lineWidth=1.5;g.beginPath();g.moveTo(.4,-3.6);g.lineTo(-1.3,-1);g.lineTo(1.3,.7);g.lineTo(-.4,4.4);g.stroke()},7);
-function hunted(a,t){const y=-49.5-(a.ascended?lift(a):a.promotion?4:0),paint=()=>{put(heartArt(),-23,y,0,1+.08*Math.sin(t*6),undefined,cl((a.hunted-t)/.3));if(typeof me!=='undefined'&&a.id===me)label('HUNTED',0,y-17,'#ff9a90',7.5)};if(!(fxOn()&&SFX.later(paint)))paint()}
+function hunted(a,t){const y=-49.5-(a.ascended?lift(a):a.promotion?4:0),paint=()=>{put(heartArt(),-23,y,0,1+.08*Math.sin(t*6),undefined,cl((a.hunted-t)/.3))};if(!(fxOn()&&SFX.later(paint)))paint()}
 // Remedy without WebGL: a ray from above and small crosses of light instead of leaves.
 function remedy(f,u){
  if(typeof s==='undefined'||!s?.players?.some(o=>o.c===2&&o.hp>0&&o.z===f.z&&Math.hypot(o.x-f.x,o.y-f.y)<.7))return false;holyRay(u,60,13);return true
