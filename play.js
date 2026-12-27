@@ -16,7 +16,7 @@ function stageOf(o){let a=actors.get(o.id);if(!a||a.life!==o.life){a={};actors.s
 // Wifi hands packets over in bursts. Look back just far enough that there is always a next picture.
 const arrivals=[];
 function smoothing(w){const now=performance.now()/1000;// The city itself stood still for a moment: its clock is behind for good, so start counting again.
-if(arrivals.length>8&&Math.min(now-w.time,...arrivals.slice(-7))-Math.min(...arrivals)>.045)arrivals.splice(0,arrivals.length-7);arrivals.push(now-w.time);if(arrivals.length>45)arrivals.shift();const q=[...arrivals].sort((a,b)=>a-b),late=q[Math.floor(q.length*.96)]-q[0];NET.stats.jitter=late;const want=Math.max(NET.hosting?.045:.07,Math.min(.3,late+.045));NET.stats.delay+=(want-NET.stats.delay)*(want>NET.stats.delay?.12:.02)}
+if(arrivals.length>8&&Math.min(now-w.time,...arrivals.slice(-7))-Math.min(...arrivals)>.045)arrivals.splice(0,arrivals.length-7);arrivals.push(now-w.time);if(arrivals.length>45)arrivals.shift();const q=[...arrivals].sort((a,b)=>a-b),late=q[Math.floor(q.length*.96)]-q[0];NET.stats.jitter=late;const want=Math.max(NET.hosting?.045:.07,Math.min(.3,late+(NET.stats.loss>.02?.08:.045)));NET.stats.delay+=(want-NET.stats.delay)*(want>NET.stats.delay?.12:.02)}
 function visualReset(){visualHistory=[];visualClock=null;actors.clear();arrivals.length=0}
 function visualPush(w){
  if(visualHistory.length && w.time<=visualHistory.at(-1).time)return;
@@ -83,7 +83,7 @@ function connectGame(){
  const ws=NET.socket();network=ws;lastPacket=performance.now();
  ws.onclose=()=>reconnectLater(ws);ws.onerror=()=>{if(network===ws)ws.close()};
  let wireBaseline=null;
- ws.onmessage=e=>{if(!playing||network!==ws)return;let snap;try{const decoded=decodeDelta(JSON.parse(e.data),wireBaseline);wireBaseline=decoded.baseline;snap=decoded.snapshot}catch{wireBaseline=null;if(network?.readyState===1)network.send(JSON.stringify({sfResync:1}));return}const resumed=reconnecting; if(resumed){reconnecting=false;reconnectSince=0;reconnectAttempt=0;resetArena();}lastPacket=performance.now();const changed=resumed||!!snap.spar!==!!s.spar||snap.epoch!==s.epoch||snap.players.find(o=>o.id===me)?.life!==p.life, old=p, vx=old.x+correctionX, vy=old.y+correctionY;
+ ws.onmessage=e=>{if(!playing||network!==ws)return;let snap;snap=e.data;if(!snap?.players){return}const resumed=reconnecting; if(resumed){reconnecting=false;reconnectSince=0;reconnectAttempt=0;resetArena();}lastPacket=performance.now();const changed=resumed||!!snap.spar!==!!s.spar||snap.epoch!==s.epoch||snap.players.find(o=>o.id===me)?.life!==p.life, old=p, vx=old.x+correctionX, vy=old.y+correctionY;
  if(changed)resetArena();else if(snap.time<s.time)return;s=snap;visualPush(snap);p=s.players.find(o=>o.id===me);if(!p){p=old;finish();$('title').textContent='Session ended · Join again';return}
  pending=pending.filter(m=>m.seq>(p.ack||0));const replay=recentFrames(pending.flatMap(m=>m.frames).concat(unsent));for(const f of replay)predict(f,f.dt);
  if(!changed&&old.z===p.z&&Math.hypot(vx-p.x,vy-p.y)<1.25){correctionX=vx-p.x;correctionY=vy-p.y}else correctionX=correctionY=0;
@@ -1520,7 +1520,7 @@ function frame(t){
  if(LAN&&!reconnecting&&network?.readyState===1){
   if(dt>0){predict(u,dt);unsent.push({x:u.x,y:u.y,dt});unsent=recentFrames(unsent)}
   saved+=dt;
-  if(network.bufferedAmount<16000&&(saved>=INPUT_INTERVAL||commands.length)){saved%=INPUT_INTERVAL;u.seq=++seq;u.cmd=commands.slice(0,6);pending.push({seq:u.seq,frames:unsent});unsent=[];if(pending.length>32)pending.shift();network.send(JSON.stringify(u));commands=commands.slice(u.cmd.length)}
+  if(network.bufferedAmount<16000&&(saved>=INPUT_INTERVAL||commands.length)){saved%=INPUT_INTERVAL;u.seq=++seq;u.cmd=commands.slice(0,6);pending.push({seq:u.seq,frames:unsent});unsent=[];if(pending.length>32)pending.shift();network.send(u);commands=commands.slice(u.cmd.length)}
  }
  else if(!LAN){
  if(mode===2&&$('cd').selectedIndex){for(let i=1;i<5;i++)p.cd[i]=0;p.runeCD?.fill(0);p.bookCD?.fill(0);p.bookLock=0;p.mp=C.maxMP(p)}

@@ -1241,7 +1241,7 @@ function recordCombat(s){
 function compensatedBasic(s,a,r,angle,ms){
  if(a.bot||a.c!==1||!Number.isFinite(ms)||ms<25||safe(a))return null;
  const h=combatHistory.get(s);if(!h||h.frames.length<2)return null;
- const wanted=s.time-Math.min(100,ms)/1000;
+ const wanted=s.time-Math.min(200,ms)/1000;
  const f=h.frames.reduce((best,q)=>Math.abs(q.t-wanted)<Math.abs(best.t-wanted)?q:best);
  const oldA=f.players.get(a.id);if(!oldA||oldA.life!==a.life||oldA.team!==a.team||!same(a,oldA)||safe(oldA)||D(a,oldA)>.65)return null;
  return s.players.filter(b=>{

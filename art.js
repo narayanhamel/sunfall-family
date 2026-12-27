@@ -71,7 +71,7 @@ function initArtMaterials(){
  if(typeof Image==='undefined')return;
  materialAtlas=new Image();
  materialAtlas.onload=()=>{materialReady=true;bg=null;depths=null;waterLayer=null;stoneGrain=null;buildings.clear();architecturalDetails.clear()};
- materialAtlas.src='materials.png'
+ materialAtlas.src='materials.webp'
 }
 
 // City Craft: props share the roof's orthographic oblique projection. A raised
