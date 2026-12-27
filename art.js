@@ -68,7 +68,7 @@ function seaFill(left,right,up,bottom){
    g.drawImage(tile,x,y,SEA_TILE,SEA_TILE);
 }
 // The owner's painted city objects: city.webp, 5 x 4 cells. Until it is loaded the drawn ones stand in.
-const CITY=['gold','lantern','crate','boat','wall','grate','merchant','stairs','tree0','tree1','tree2','tree3','temple0','temple1','tree4','tree5','tree6'];
+const CITY=['gold','lantern','crate','boat','wall','grate','merchant','stairs','tree0','tree1','tree2','tree3','temple0','temple1','tree4','tree5','tree6','stairsup'];
 // marks.webp, 4 x 2 cells: the six masteries, the seal of Blood Pact and the sign of the hunted.
 const MARKS=['archmage','stormcaller','crusader','warlord','royal','pathfinder','bloodseal','hunted'];let markAtlas=null;
 function markPic(name,x,y,w,rot=0,al=1,sx=1,sy=1){
@@ -82,8 +82,8 @@ function cityPic(name,x,y,w,h=w){
 }
 function initArtMaterials(){
  if(typeof Image==='undefined')return;
- markAtlas=new Image();markAtlas.src='marks.webp';
- cityAtlas=new Image();cityAtlas.onload=()=>{const done=()=>{cityPainted=true;artForget()};cityAtlas.decode?cityAtlas.decode().then(done,done):done()};cityAtlas.src='city.webp';
+ markAtlas=new Image();markAtlas.src='marks.webp?v=1.8.1';
+ cityAtlas=new Image();cityAtlas.onload=()=>{const done=()=>{cityPainted=true;artForget()};cityAtlas.decode?cityAtlas.decode().then(done,done):done()};cityAtlas.src='city.webp?v=1.8.1';
  materialAtlas=new Image();
  materialAtlas.onload=()=>{materialReady=true;bg=null;depths=null;waterLayer=null;stoneGrain=null;buildings.clear();architecturalDetails.clear()};
  materialAtlas.src='materials.webp'
@@ -1058,7 +1058,7 @@ function ladder(x,y,level,max){
   const up=level<max,down=level>0;
   artEllipse(2,5,21,19,'#10172270');
   const arrows=()=>{if(up)poly('#fff1bd',-5,-21,0,-26,5,-21);if(down)poly('#a3ffe2',-5,21,0,26,5,21)};
-  if(cityPic('stairs',-20,-20,40))return arrows();
+  if(cityPic(up?'stairsup':'stairs',-20,-20,40))return arrows();
   rect(-18,-16,36,32,'#332727');rect(-17,-15,34,30,'#9b7952');
   rect(-14,-12,28,24,artGradient(0,-12,0,12,[[0,'#101e24'],[1,'#30211b']]));
   // Recessed stairs, with tread nosings/thickness and side stringers.
