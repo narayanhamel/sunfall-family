@@ -67,8 +67,16 @@ function seaFill(left,right,up,bottom){
   for(let x=Math.floor(left/SEA_TILE)*SEA_TILE;x<right;x+=SEA_TILE)
    g.drawImage(tile,x,y,SEA_TILE,SEA_TILE);
 }
+// The owner's painted city objects: city.webp, 4 x 3 cells. Until it is loaded the drawn ones stand in.
+const CITY=['merchant','gold','wall','lantern','crate','grate','stairs','boat','tree0','tree1','tree2','temple'];
+let cityAtlas=null,cityPainted=false;
+function cityPic(name,x,y,w,h=w){
+ if(!cityPainted)return false;const i=CITY.indexOf(name),z=cityAtlas.naturalWidth/4,q=g.imageSmoothingQuality;
+ g.imageSmoothingQuality='high';g.drawImage(cityAtlas,i%4*z+.5,Math.floor(i/4)*z+.5,z-1,z-1,x,y,w,h);g.imageSmoothingQuality=q;return true
+}
 function initArtMaterials(){
  if(typeof Image==='undefined')return;
+ cityAtlas=new Image();cityAtlas.onload=()=>{const done=()=>{cityPainted=true;artForget()};cityAtlas.decode?cityAtlas.decode().then(done,done):done()};cityAtlas.src='city.webp';
  materialAtlas=new Image();
  materialAtlas.onload=()=>{materialReady=true;bg=null;depths=null;waterLayer=null;stoneGrain=null;buildings.clear();architecturalDetails.clear()};
  materialAtlas.src='materials.webp'
@@ -80,6 +88,7 @@ function bevelPoly(col,stroke,width,...pts){
  artShape(col,stroke,width,()=>{g.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1])})
 }
 function crate(x,y,height=12){
+ if(cityPainted)return void cityPic('crate',x-27.2,y-25.3,42.3);
  at(x,y,()=>{
   const l=-13,r=13,n=-11,b=12,k=height;
   // Three true faces. Their corners use the same height offset as the building projection.
@@ -141,6 +150,7 @@ function styleOf(h){return architecture[h.x+','+h.y]||architecture['4,4']}
 // They are painted into the scene, not entities or additional walkable surfaces.
 function harborCraft(){
  artEllipse(5,7,20,45,artRadial(5,7,50,[[0,'#123c4e7a'],[1,'#123c4e00']]));
+ if(cityPic('boat',-39,-39,78))return;
  g.save();g.rotate(-.16);g.scale(.84,.84);
  artShape('#2c4350','#203541',.8,()=>{g.moveTo(0,-41);g.quadraticCurveTo(22,-22,13,22);g.lineTo(0,35);g.lineTo(-13,22);g.quadraticCurveTo(-22,-22,0,-41)});
  artShape(artGradient(-13,-12,16,20,[[0,'#be9c76'],[1,'#755b48']]),'#5c493e',1.1,()=>{g.moveTo(0,-36);g.quadraticCurveTo(18,-13,10,20);g.lineTo(0,29);g.lineTo(-10,20);g.quadraticCurveTo(-18,-13,0,-36)});
@@ -395,6 +405,7 @@ function terraceFloor(h,w,l){
 function crown(x,y){
  const autumn=x>25*S&&y>16*S,leaves=autumn?['#563d35','#955136','#bc7545','#e3ad62']:y>28*S?['#214849','#32746a','#62aa8a','#a4d5ac']:['#284935','#48734b','#7ba24f','#bdce79'];
  artEllipse(x+5,y+7,24,17,artRadial(x+5,y+7,31,[[0,'#1b2a1c80'],[1,'#16232200']]));
+ if(cityPic(autumn?'tree1':y>28*S?'tree2':'tree0',x-36,y-57,72))return;
  // Visible anchored trunk and branching limbs, then one organic painted silhouette.
  bevelPoly('#6d4b35','#3c332c',.85,x-5,y+8,x-3,y-17,x+2,y-14,x+4,y+7,x+9,y+10,x+1,y+8,x-8,y+12);
  for(const [u,v] of [[-13,-15],[14,-12],[4,-23]])line(x,y-7,x+u,y+v,'#78533b',2.4);
@@ -472,6 +483,7 @@ const brassTint='#ab683a';
 function wardStone(w,t){
  const left=Math.max(0,w.end-t),k=left<1?.65+.28*Math.sin(t*21):1;
  g.globalAlpha=k;
+ if(cityPainted){light(0,-8,29,'#8440ff');cityPic('wall',-17.5,-27+Math.sin(t*2.4+w.x*3)*.25,35,43);spark(0,-3,4.5+Math.sin(t*4+w.x)*1.6,'#fff');for(let i=0;i<4;i++)dot(-15+i*9,-(t*22+i*12)%30,1,'#fff3ff');g.globalAlpha=1;return}
  rect(-16,-16,32,32,'#311453bc');light(0,-8,29,'#8440ff');
  for(let i=-1;i<2;i++){
   const x=i*10,y=-30+Math.abs(i)*7+Math.sin(t*5+i)*1.3;
@@ -1033,6 +1045,8 @@ function ladder(x,y,level,max){
  at(x+14,y+13,()=>{
   const up=level<max,down=level>0;
   artEllipse(2,5,21,19,'#10172270');
+  const arrows=()=>{if(up)poly('#fff1bd',-5,-21,0,-26,5,-21);if(down)poly('#a3ffe2',-5,21,0,26,5,21)};
+  if(cityPic('stairs',-20,-20,40))return arrows();
   rect(-18,-16,36,32,'#332727');rect(-17,-15,34,30,'#9b7952');
   rect(-14,-12,28,24,artGradient(0,-12,0,12,[[0,'#101e24'],[1,'#30211b']]));
   // Recessed stairs, with tread nosings/thickness and side stringers.
@@ -1189,6 +1203,7 @@ function shop(m){
  // A single real collision footprint: x +/- 32, y 0..25.6. Raised top shifts NW.
  const variant=m?.name?.includes('Tower')?'#64528b':m?.name?.includes('Gate')?'#95583b':'#226d63';
  artEllipse(3,14,39,22,'#06151b66');
+ if(cityPic('merchant',-43,-49.6,80))return;
  // The merchant stands BEHIND the counter, in a small gold-trimmed travel cloak.
  at(-4,-10,()=>{
   artEllipse(1,7,13,8,'#0e1c245e');
@@ -1356,6 +1371,7 @@ function sewerHatch(underground){
  // Round iron casting seated inside a carved stone rim and actual dark
  // openings. The below-ground version shows the ladder well instead.
  artEllipse(1,3,18,16,'#17272d68');
+ if(!underground&&cityPic('grate',-19.7,-19.7,39.4))return;
  dot(0,0,16.5,'#554c43');dot(0,-.7,15,artRadial(-5,-6,24,[[0,'#d1bb90'],[.65,'#978b73'],[1,'#675d52']]));
  ring(0,-.7,13.3,'#e7d0a570',.8);dot(0,0,12.5,'#233c42');
  dot(0,0,11.3,artRadial(-3,-5,18,[[0,'#101e27'],[1,'#2d4d51']]));
@@ -1430,10 +1446,11 @@ function ground(){
   rect(x,y,32,5,'#78674f');rect(x+1,y+1,30,3,'#bba482');
   line(x+16,y+1,x+16,y+4,'#7f6d54',.7);
  }
- for(let x of [20,25])for(let y of [2,8,12,18,22,28])at(x*S+16,y*S,()=>{dot(0,0,7,wood);rect(-2,-25,4,26,ink);rect(-6,-30,12,12,ink);rect(-4,-28,8,8,gold);light(0,-24,32,'#ffc056');dot(0,-24,3,'#fffec7')});
+ for(let x of [20,25])for(let y of [2,8,12,18,22,28])at(x*S+16,y*S,()=>{if(cityPainted){artEllipse(3,3,12,6,'#0a101a70');cityPic('lantern',-24.5,-40.4,49);light(0,-26,34,'#ffc056');return}dot(0,0,7,wood);rect(-2,-25,4,26,ink);rect(-6,-30,12,12,ink);rect(-4,-28,8,8,gold);light(0,-24,32,'#ffc056');dot(0,-24,3,'#fffec7')});
  for(let a of C.trees)crown(a.x*S,a.y*S);
  for(let a of C.temples)at(a.x*S,a.y*S,()=>{
  artEllipse(3,7,68,64,artRadial(3,7,69,[[0,'#071219af'],[1,'#07121900']]));
+ if(cityPic('temple',-71,-71,142)){for(const i of [-40,40])for(const j of [-44,38])artGlow(i,j-4,28,'#ff9b43',.5);return}
  dot(0,0,62,'#181e24');dot(0,0,59,artRadial(-21,-24,107,[[0,'#c3ab80'],[.48,'#776951'],[1,'#302f2d']]));
  for(const [r,col,w] of [[58,'#dec89a',1.5],[54,'#453a2b',3],[50,'#c6a165',1.7],[44,'#e3cda370',.8],[35,'#b99b62',1.6]])ring(0,0,r,col,w);
  for(let i=0;i<12;i++){
@@ -2273,9 +2290,9 @@ function paintFrame(s,p){
    label(text,C.mid(h)*S,(h.y-h.n)*S-7,'#8effd0',10)
   }
   add(m,()=>{
-   cityProp('shop'+m.name,-48,-40,91,80,()=>shop(m));
+   cityProp('shop'+m.name,-48,-52,91,92,()=>shop(m));
    if(!s.duel){
-    label('◆ '+m.name,0,-29,'#92ffcf',10)
+    label('◆ '+m.name,-4,cityPainted?-49:-29,'#92ffcf',10)
    }
   })
  }
@@ -2284,10 +2301,11 @@ function paintFrame(s,p){
   const my=C.claim(bag,p,t),ready=my&&(my.gold||my.n);
   if(!ready)g.globalAlpha=.45;
   artEllipse(2,3,11,6,'#10182080');
-  bevelPoly(artGradient(-6,-9,4,5,[[0,bag.gold?'#e1ad62':'#6eadae'],[1,bag.gold?'#8f572b':'#325b74']]),'#402c23',1.2,-5,-11,-8,-4,-7,3,0,7,7,3,8,-4,5,-11);
-  line(-5,-10,5,-10,'#d8bc84',2);line(-4,-12,1,-14,'#e2bd82',1.4);line(1,-14,5,-11,'#e2bd82',1.4);
+  const painted=cityPic('gold',-13,-19,26);
+  if(!painted){bevelPoly(artGradient(-6,-9,4,5,[[0,bag.gold?'#e1ad62':'#6eadae'],[1,bag.gold?'#8f572b':'#325b74']]),'#402c23',1.2,-5,-11,-8,-4,-7,3,0,7,7,3,8,-4,5,-11);
+  line(-5,-10,5,-10,'#d8bc84',2);line(-4,-12,1,-14,'#e2bd82',1.4);line(1,-14,5,-11,'#e2bd82',1.4)}
   label(!ready?Math.ceil(bag.publicAt-t)+'s':my.gold?my.gold+'g':C.runes[bag.slot].name,0,-20,my?.gold?'#ffed96':'#bcfaff',10);
-  rect(-4,-13,8,3,'#ffda82');dot(1,-5,3,'#ffe79d');
+  if(!painted){rect(-4,-13,8,3,'#ffda82');dot(1,-5,3,'#ffe79d')}
   ring(0,-5,11+Math.sin(t*5),bag.end-t<4?'#ff8b67':bag.gold?'#ffce61':'#89e3ff',1.5);
   if(bag.gear&&asc())asc().lootGear(bag.gear,t)
  })

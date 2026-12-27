@@ -241,7 +241,7 @@ function plates(a,s,t,front){
  for(const i of [-1,0,1]){const q=a.angle+t*1.5+i*TAU/3,y=Math.sin(q);if((y>-.05)!==front)continue;const n=hit>0?1:0;put(plateArt(n),Math.cos(q)*24*k,(-13+y*(y<0?21:13))*k,0,(.40+.32*Math.abs(y))*k*(1+.14*Math.max(0,hit)),k*.66*(1+.14*Math.max(0,hit)),al*(front?.8:1))}
 }
 // The breath before an ultimate: his own icon rises over the hero, the clock around it closes, rays rush in.
-const wrathArt=c=>sprite('wrath'+c,44,44,22,22,()=>{const o=RUNEART.icon('wrath-'+c,44);g.beginPath();g.arc(0,0,20.6,0,TAU);g.fillStyle='#1c0a04';g.fill();g.save();g.beginPath();g.arc(0,0,20,0,TAU);g.clip();g.imageSmoothingQuality='high';g.drawImage(o,-20.4,-20.4,40.8,40.8);g.restore()},7);
+const wrathArt=c=>sprite('wrath'+c+RUNEART.ready('wrath-'+c),44,44,22,22,()=>{const o=RUNEART.icon('wrath-'+c,44);g.beginPath();g.arc(0,0,20.6,0,TAU);g.fillStyle='#1c0a04';g.fill();g.save();g.beginPath();g.arc(0,0,20,0,TAU);g.clip();g.imageSmoothingQuality='high';g.drawImage(o,-20.4,-20.4,40.8,40.8);g.restore()},7);
 const RUSH=[TONE[0],TONE[1],{edge:LIGHT.edge,deep:'#c8842c',mid:LIGHT.gold,lit:'#fff3cf',hot:'#ffffff'}];
 function windup(a,s,t,front){
  const w=s.wraths.find(w=>w.id===a.id&&w.born===a.born);if(!w)return;const left=w.start-t;if(left<-.25)return;
@@ -311,7 +311,7 @@ function pact(a,t,front){
 const charmArt=id=>sprite('charm'+id,22,22,11,11,()=>{const o=RUNEART.item(id);g.imageSmoothingQuality='high';g.drawImage(o,-10,-10,20,20)},4);
 const TINT={'relic-chalice':'#ffe28a','relic-feather':'#8fe0ff','relic-heart':'#8dff7a','relic-tooth':'#ff5a50','relic-ring':'#ffb84a','relic-glass':'#8fb8ff','relic-coal':'#ff7a24','relic-phoenix':'#ff8a24','relic-sun':'#ffe07a'};
 function charm(a,t){
- const id=C.relic?C.relic(a):a.gear?.relic;if(!id||typeof RUNEART==='undefined'||!RUNEART.has(id)||crowd>8&&a.id!==me)return;
+ const id=C.relic?C.relic(a):a.gear?.relic;if(!id||typeof RUNEART==='undefined'||!RUNEART.has(id)||!RUNEART.ready(id)||crowd>8&&a.id!==me)return;
  const k=scaleOf(a),d=Math.cos(a.angle)<0?1:-1,x=d*17*k,y=(-29+Math.sin(t*2.2+a.id)*1.8)*k;glowAt(x,y,8.5,TINT[id]||'#ffcf62',.5);put(charmArt(id),x,y,Math.sin(t*1.7+a.id)*.12,.62)
 }
 // A decoy is the owner's own hero on the run. Rivals see name and health too; the owner sees through it.
@@ -339,7 +339,7 @@ function badge(f,s,p,t){
  if(f.effect==='Phoenix'){ // wings of fire open around the hero, beat once and burn out
   const open=ez(u*4),beat=Math.sin(u*9)*.16;g.save();g.translate(dx,dy-14-6*open);glowAt(0,-8,64*open,'#ff7a24',.6*al);for(const [k,r] of [[1.75,-.05],[1.2,.62]])for(const d of [-1,1]){g.save();g.scale(d,1);put(flameWing(1,7,((Math.floor(t*13)+(d>0?2:0))%8+8)%8),7,2,r+beat-.5*(1-open),k*open,k*open,al);g.restore()}g.restore();if(a){g.save();g.translate(dx,dy);g.globalAlpha*=al;const k=scaleOf(a);g.scale(k,k);fighter(a,t);g.restore()}return}
  const paint=()=>{g.save();g.globalAlpha*=al;g.translate(dx,dy);
-  if(f.effect==='Relic'){const id=f.relic;if(RUNEART.has(id)){put(sunRays(12,12,23,{edge:'#241226',deep:TINT[id],mid:TINT[id],lit:'#fffbe2'}),0,y-6,t*.8,pop,pop,.75);const o=charmArt(id);put(o,0,y-6,Math.sin(t*3)*.08,1.9*pop)}}
+  if(f.effect==='Relic'){const id=f.relic;if(RUNEART.has(id)&&RUNEART.ready(id)){put(sunRays(12,12,23,{edge:'#241226',deep:TINT[id],mid:TINT[id],lit:'#fffbe2'}),0,y-6,t*.8,pop,pop,.75);const o=charmArt(id);put(o,0,y-6,Math.sin(t*3)*.08,1.9*pop)}}
   else{const l=a?.runes||[],n=cl(f.tier|0,0,3),awake=i=>!C.runeAwake||C.runeAwake(a,l[i]),fresh=f.woke?l.indexOf(f.woke):-1;
    // the third rune wakes with the first step: it gets the light, the other two step back
    l.forEach((id,i)=>{const x=(i-(l.length-1)/2)*(l.length>2?37:38),lit=i===fresh;if(!awake(i))g.globalAlpha=al*.4;else g.globalAlpha=al*(fresh<0||lit?1:.72);if(lit){glowAt(x,y,32,'#ffc04a',.9);put(sunRays(12,15,27,GOLD),x,y,t*.9,pop)}put(tileArt(id,a.c),x,y,0,pop*(lit?1.14:fresh<0?1:.86));if(lit)label('AWAKE',x,y-24,'#ffe9a0',8.5);for(let j=0;j<3;j++)put(pip(j<n),x+(j-1)*8,y+19.5,0,j===n-1?pop*1.15:1)})}

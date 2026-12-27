@@ -8,7 +8,11 @@ const TAU=Math.PI*2,B=288,cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),lerp=(a,b,k)
 let x,q=7;const rnd=()=>(q=q*16807%2147483647)/2147483647,rr=(a,b)=>a+(b-a)*rnd();
 // His sheets: number = cell in sigils.webp (6x6), +100 = cell in sigils-extra.webp (3x2).
 const HIS={fireball:0,disintegrate:1,mending:2,wall:3,frostbolt:4,cleanse:5,embers:6,rupture:7,lightning:8,frostnova:9,meteor:10,aegis:11,blink:12,shieldbash:13,hook:14,sunder:15,warcry:16,intercept:17,pierce:18,ricochet:20,veil:21,snare:22,target:23,
- spark:24,sunbeam:25,mend:26,haste:27,cleave:28,whirl:29,guard:30,charge:31,bolt:32,volley:33,remedy:34,stride:35,sprint:100,spear:101,mana:102,vault:103,powershot:104,venom:105};
+ spark:24,sunbeam:25,mend:26,haste:27,cleave:28,whirl:29,guard:30,charge:31,bolt:32,volley:33,remedy:34,stride:35,sprint:100,spear:101,mana:102,vault:103,powershot:104,venom:105,
+ // The second sheet, sigils-new.webp (4x2): +200.
+ chains:200,decoy:201,radiance:202,lifelink:203,bloodpact:204,'wrath-0':205,'wrath-1':206,'wrath-2':207};
+// Relics: his nine paintings in charms.webp (3x3), on the same dark tiles.
+const CHARMS=['relic-feather','relic-heart','relic-tooth','relic-ring','relic-glass','relic-coal','relic-chalice','relic-phoenix','relic-sun'];
 
 // ---------------------------------------------------------------- brushes
 const lg=(a,b,c,d,s)=>{const o=x.createLinearGradient(a,b,c,d);s.forEach((v,i)=>Array.isArray(v)?o.addColorStop(v[0],v[1]):o.addColorStop(i/(s.length-1),v));return o};
@@ -275,18 +279,20 @@ function canvas(w,h=w){const c=document.createElement('canvas');c.width=w;c.heig
 function paintInto(c,f){const old=x;x=c.getContext('2d');q=7919;try{x.save();x.lineCap='round';x.lineJoin='round';x.translate(B/2,B/2);f();x.restore()}finally{x=old}return c}
 const heroReady=()=>typeof wardrobe!=='undefined'&&!!wardrobe.regalia;
 const tiled=(a,f)=>{const o=paintInto(canvas(B),f);return paintInto(canvas(B),()=>{tile(...a.c);a.back();x.save();x.shadowColor=a.c[0];x.shadowBlur=30;x.drawImage(o,-B/2,-B/2);x.shadowBlur=9;x.drawImage(o,-B/2,-B/2);x.restore();a.front();vignette();if(a.jewel)crownFrame(a.jewel)})};
-function bake(id,cls=0){const a=ART[id],k=a.live?id+cls:id;let c=baked.get(k);if(c&&(!a.live||c.hero===heroReady()))return c;c=tiled(a,()=>a.item(cls));c.hero=heroReady();baked.set(k,c);return c}
+function bake(id,cls=0){const a=ART[id],k=a.live?id+cls:id;let c=baked.get(k);if(c&&(!a.live||c.hero===heroReady()))return c;c=tiled(a,()=>charmPic(id));c.hero=heroReady();baked.set(k,c);return c}
 // The object alone, no tile: for loot on the street, the bag and the charm beside a hero.
-function item(id){let c=items.get(id);if(!c&&ART[id]){c=paintInto(canvas(B),()=>ART[id].item(0));items.set(id,c)}return c||null}
-function sheet(n){const k=n>=100?'sigils-extra':'sigils';let s=sheets[k];if(!s&&typeof Image!=='undefined'){s=sheets[k]=new Image();s.onload=refresh;s.src=k+'.webp'}return s}
+const charmed=()=>{const s=sheet('charm');return !!(s?.complete&&s.naturalWidth)};
+const charmPic=id=>{const i=CHARMS.indexOf(id),z=256;x.imageSmoothingQuality='high';x.drawImage(sheet('charm'),i%3*z,Math.floor(i/3)*z,z,z,-135,-135,270,270)};
+function item(id){if(!CHARMS.includes(id)||!charmed())return null;let c=items.get(id);if(!c){c=paintInto(canvas(B),()=>charmPic(id));items.set(id,c)}return c||null}
+function sheet(n){const k=n==='charm'?'charms':n>=200?'sigils-new':n>=100?'sigils-extra':'sigils';let s=sheets[k];if(!s&&typeof Image!=='undefined'){s=sheets[k]=new Image();s.onload=refresh;s.src=k+'.webp'}return s}
 // Draws an icon over a whole canvas. False means: a picture is still loading.
 function paint(c,id,cls=0){const y=c.getContext('2d'),w=c.width;y.clearRect(0,0,w,w);y.imageSmoothingEnabled=true;y.imageSmoothingQuality='high';const n=HIS[id];
- if(n!==undefined){const s=sheet(n);if(!s?.complete||!s.naturalWidth)return false;const m=n%100,cols=n>=100?3:6,z=s.naturalWidth/cols;y.drawImage(s,m%cols*z+.5,Math.floor(m/cols)*z+.5,z-1,z-1,0,0,w,w);return true}
- if(!ART[id])return true;y.drawImage(bake(id,cls),0,0,w,w);return !ART[id].live||heroReady()}
+ if(n!==undefined){const s=sheet(n);if(!s?.complete||!s.naturalWidth)return false;const m=n%100,cols=n>=200?4:n>=100?3:6,z=s.naturalWidth/cols;y.drawImage(s,m%cols*z+.5,Math.floor(m/cols)*z+.5,z-1,z-1,0,0,w,w);return true}
+ if(!ART[id])return true;if(!charmed())return false;y.drawImage(bake(id,cls),0,0,w,w);return true}
 // Pictures still loading are repainted in place as soon as they arrive.
 function refresh(){for(const o of waiting){const c=o.ref.deref?o.ref.deref():o.ref;if(!c||paint(c,o.id,o.cls))waiting.delete(o)}}
 let timer=0;function poll(){timer||=setInterval(()=>{refresh();if(!waiting.size){clearInterval(timer);timer=0}},300)}
-const has=id=>HIS[id]!==undefined||!!ART[id];
+const has=id=>HIS[id]!==undefined||CHARMS.includes(id);
 // Every call returns a new canvas, so one icon can be shown in several places at once.
 function icon(id,size=44,cls=0){const c=canvas(Math.max(8,Math.min(B,Math.round(size*Math.min(3,Math.max(2,window.devicePixelRatio||1))))));c.style.width=c.style.height=size+'px';c.setAttribute('aria-hidden','true');c.className='runeart';
  if(has(id)&&!paint(c,id,cls)){waiting.add({ref:typeof WeakRef!=='undefined'?new WeakRef(c):c,id,cls});poll()}return c}
@@ -295,8 +301,8 @@ const made=new Map();let css=null;
 function rule(k){const [id,cls]=k.split('.');let u='';const get=c=>{const o=canvas(168);const y=o.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(c,0,0,168,168);return o.toDataURL('image/png')};
  try{u=get(bake(id,+cls))}catch{u=get(tiled(ART[id],()=>{}))} // straight from disk the browser may not read his sheet back
  made.set(k,'.sigil.ra-'+id+(ART[id].live?'-'+cls:'')+'{background:url('+u+') center/100% 100%}');css??=document.head.appendChild(document.createElement('style'));css.textContent=[...made.values()].join('')}
-function html(id,cls=0){const n=HIS[id];if(n!==undefined){const m=n%100,e=n>=100;return '<i class="sigil'+(e?' sigil-extra':'')+'" aria-hidden="true" style="background-position:'+(e?m%3*50:m%6*20)+'% '+(e?Math.floor(m/3)*100:Math.floor(m/6)*20)+'%"></i>'}
- if(!ART[id])return '';const live=ART[id].live,k=id+'.'+(live?cls:0);if(!made.has(k)){rule(k);if(live&&!heroReady()){const wait=setInterval(()=>{if(heroReady()){clearInterval(wait);rule(k)}},400)}}return '<i class="sigil ra-'+id+(live?'-'+cls:'')+'" aria-hidden="true"></i>'}
+function html(id){const n=HIS[id];if(n!==undefined){const m=n%100,k=n>=200?2:n>=100?1:0,at=[[6,20,20],[3,50,100],[4,100/3,100]][k];return '<i class="sigil'+['',' sigil-extra',' sigil-new'][k]+'" aria-hidden="true" style="background-position:'+(m%at[0]*at[1])+'% '+Math.floor(m/at[0])*at[2]+'%"></i>'}
+ if(!has(id))return '';if(!made.has(id+'.0')){if(charmed())rule(id+'.0');else{const wait=setInterval(()=>{if(charmed()){clearInterval(wait);if(!made.has(id+'.0'))rule(id+'.0')}},300)}}return '<i class="sigil ra-'+id+'" aria-hidden="true"></i>'}
 // Is the picture complete, or is his sheet still loading?
-const ready=id=>{const n=HIS[id];if(n===undefined)return !ART[id]?.live||heroReady();const s=sheet(n);return !!(s?.complete&&s.naturalWidth)};
+const ready=id=>{const n=HIS[id];if(n===undefined)return charmed();const s=sheet(n);return !!(s?.complete&&s.naturalWidth)};
 return {forget(){baked.clear();items.clear()},icon,has,html,item,paint,ready,ids:()=>[...Object.keys(HIS),...Object.keys(ART)],painted:Object.keys(ART)}})();
