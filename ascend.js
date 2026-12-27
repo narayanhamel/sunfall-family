@@ -213,6 +213,33 @@ function engaged(a,p,t){
  const near=!C.basicRange||C.D(p,a)<=C.basicRange(p)+.1,o=aimRing(near),k=a.ascended?1.35:1,z=t*.55,al=near?.95:.6;put(o,0,1,z,k,k,al);
  const y=-69-(a.ascended?lift(a)+8:a.promotion?4:0)+Math.sin(t*4)*1.2,top=()=>{g.save();g.beginPath();g.rect(-40,3,80,44);g.clip();put(o,0,1,z,k,k,al*.8);g.restore();if(near)put(pointer(),0,y)};if(!(fxOn()&&SFX.later(top)))top()
 }
+// Marks, v31 (idea: the owner with ChatGPT). They sit in the enemy's health bar: one gold diamond per mark
+// and a gold line that runs out. Two diamonds: use your skill now. On yourself only the danger is shown.
+const combos=new Map();
+function usable(a,t){if(typeof p==='undefined'||!p||a===p||typeof C!=='undefined'&&C.allied(p,a))return null;const m=a.marks?.[p.id];return shared(a,s,t)||(m?.end>t?{n:Math.min(2,m.n|0),end:m.end}:null)}
+const gem=on=>sprite('gem'+on,12,14,6,7,()=>{const q=[[0,-5.2],[4.2,0],[0,5.2],[-4.2,0]];shape(q,on?grad(0,-5,0,5,[[0,'#fff6cf'],[.5,'#ffc94a'],[1,'#d98514']]):'#1a1420d0','#140d08',1.6)},8);
+function combo(a,t){
+ const m=usable(a,t),q=combos.get(a.id);
+ if(q&&q.n>1&&!m&&t<q.end-.08&&t-q.seen<.3)q.pop=t,q.n=0;
+ if(m){if(combos.size>40)combos.clear();combos.set(a.id,{n:m.n,end:m.end,seen:t,at:q&&q.n===m.n?q.at:t})}
+ // Used: the two diamonds slam together in the middle of the bar and burst.
+ if(q?.pop&&t-q.pop<.3){const u=(t-q.pop)/.3,x=19*(1-cl(u/.4))**2,o=cl((u-.3)/.7);g.save();if(u<.45){put(gem(1),-x,-42.5,0,1.1);put(gem(1),x,-42.5,0,1.1)}g.globalAlpha*=1-o;glowAt(0,-42.5,30,LIGHT.gold,.8);if(u>.3){glint(0,-42.5,7+7*o,LIGHT.hot);for(const s of [-1,1])rect(s>0?6+20*o:-14-20*o,-43.2,8*(1-o)+1,1.6,'#fff3c4')}g.restore()}
+ if(!m)return;const e=combos.get(a.id),two=m.n>1,k=1+.5*Math.max(0,1-(t-e.at)/.16);
+ if(two)glowAt(0,-42.5,24,LIGHT.gold,.45+.15*Math.sin(t*9));
+ rect(-16,-39.4,32*cl((m.end-t)/3.2),1.6,two?'#ffe08a':'#d9a441');
+ put(gem(1),-19,-42.5,0,(two?1:k));put(gem(two?1:0),19,-42.5,0,two?k:1)
+}
+// v31.1 (his pick): nothing around your own hero. The weapon of an enemy glows red when HE has a combo ready on you; only you see it.
+function threat(a,t){
+ if(typeof p==='undefined'||!p||a===p||!(p.hp>0)||!(a.hp>0)||a.z!==p.z||a.veil>t||typeof C!=='undefined'&&C.allied(p,a))return;
+ const m=p.marks?.[a.id];if(!(m?.end>t))return;const n=shared(p,s,t)?.n??m.n;if(!(n>1))return;
+ const x=hand(a)*scaleOf(a),al=cl((m.end-t)/.35),b=.5+.5*Math.sin(t*9);
+ g.save();g.globalAlpha*=al;glowAt(x,-20,20+3*b,'#ff2a1c',.85);glint(x,-25+Math.sin(t*5+a.id)*4,5+1.8*b,'#ffd9c8');g.restore()
+}
+// Heroes are mirrored when they look left, so the weapon changes side with them.
+const hand=a=>Math.cos(a.angle)<0?-16:16;
+// Both marks are on your target: the weapon in your hand catches the light.
+function ready(a,t){const b=s.players?.find(q=>q.id===a.focus),m=b&&b.hp>0&&usable(b,t);if(!(m?.n>1))return;const x=hand(a);glint(x,-24+Math.sin(t*5)*5,3.4+1.4*Math.sin(t*11),LIGHT.hot);glowAt(x,-22,13,LIGHT.gold,.45)}
 // Judged: the Paladin's two marks as a halo. One mark is half a ring, two close it.
 const LIGHT={edge:'#6a3f12',gold:'#f0bd5a',hot:'#fffdf4'};
 const haloArt=n=>sprite('halo'+n,40,20,20,10,()=>{for(const [c,w] of [[LIGHT.edge,5],[LIGHT.gold,3.1],[LIGHT.hot,1.5]]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.ellipse(0,0,14.5,5,0,n>1?0:Math.PI*.62,n>1?TAU:Math.PI*1.62);g.stroke()}if(n>1)for(let i=0;i<5;i++){const a=-Math.PI*(.12+.19*i),x=Math.cos(a)*14.5,y=Math.sin(a)*5;shape([[x-1.7,y],[x*1.12,y-5.4],[x+1.7,y]],LIGHT.hot,LIGHT.edge,1.1)}},7);
@@ -238,7 +265,7 @@ const plateArt=hit=>sprite('plate'+hit,20,30,10,16,()=>{const P=[[-6.5,-12],[0,-
 function plates(a,s,t,front){
  const left=a.plates.until-t,k=scaleOf(a);let hit=0;for(const f of s.fx)if(f.plated&&Math.hypot(f.x-a.x,f.y-a.y)<1)hit=Math.max(hit,1-(t-(f.end-f.life))/.3);
  const al=cl(left/.2)*(left<.6?.65+.35*Math.sin(t*24):.92);
- for(const i of [-1,0,1]){const q=a.angle+t*1.5+i*TAU/3,y=Math.sin(q);if((y>-.05)!==front)continue;const n=hit>0?1:0;put(plateArt(n),Math.cos(q)*24*k,(-13+y*(y<0?21:13))*k,0,(.40+.32*Math.abs(y))*k*(1+.14*Math.max(0,hit)),k*.66*(1+.14*Math.max(0,hit)),al*(front?.8:1))}
+ for(const i of [-1,0,1]){const q=a.angle+t*1.5+i*TAU/3,y=Math.sin(q);if((y>-.05)!==front)continue;const n=hit>0?1:0;put(plateArt(n),Math.cos(q)*24*k,(-13+y*(y<0?21:13))*k,0,(.40+.32*Math.abs(y))*k*(1+.14*Math.max(0,hit)),k*.66*(1+.14*Math.max(0,hit)),al*(front?.6:.8))}
 }
 // The breath before an ultimate: his own icon rises over the hero, the clock around it closes, rays rush in.
 const wrathArt=c=>sprite('wrath'+c+RUNEART.ready('wrath-'+c),44,44,22,22,()=>{const o=RUNEART.icon('wrath-'+c,44);g.beginPath();g.arc(0,0,20.6,0,TAU);g.fillStyle='#1c0a04';g.fill();g.save();g.beginPath();g.arc(0,0,20,0,TAU);g.clip();g.imageSmoothingQuality='high';g.drawImage(o,-20.4,-20.4,40.8,40.8);g.restore()},7);
@@ -259,7 +286,7 @@ function wallTick(a,t){
 }
 // Hunted: healing is halved. A cracked heart beside the health bar.
 const heartArt=()=>sprite('hunted',15,14,7.5,7,()=>{const H=k=>{g.beginPath();g.moveTo(0,5.4*k);g.bezierCurveTo(-7.4*k,.4*k,-5.6*k,-5.8*k,-2.6*k,-4.9*k);g.quadraticCurveTo(-.7*k,-4.5*k,0,-2.4*k);g.quadraticCurveTo(.7*k,-4.5*k,2.6*k,-4.9*k);g.bezierCurveTo(5.6*k,-5.8*k,7.4*k,.4*k,0,5.4*k)};H(1);g.strokeStyle='#1c0610';g.lineWidth=2.4;g.stroke();g.fillStyle=grad(-4,-5,4,5,[[0,'#ff9a90'],[.45,'#e02838'],[1,'#7a0c20']]);g.fill();g.strokeStyle='#1c0610';g.lineWidth=1.5;g.beginPath();g.moveTo(.4,-3.6);g.lineTo(-1.3,-1);g.lineTo(1.3,.7);g.lineTo(-.4,4.4);g.stroke()},7);
-function hunted(a,t){const y=-49.5-(a.ascended?lift(a):a.promotion?4:0),paint=()=>{put(heartArt(),-23,y,0,1+.08*Math.sin(t*6),undefined,cl((a.hunted-t)/.3))};if(!(fxOn()&&SFX.later(paint)))paint()}
+function hunted(a,t){const y=-49.5-(a.ascended?lift(a):a.promotion?4:0),paint=()=>{const k=1+.09*Math.sin(t*6),al=cl((a.hunted-t)/.3);if(!markPic('hunted',-29,y+1,19,0,al,k,k))put(heartArt(),-23,y,0,k,undefined,al)};if(!(fxOn()&&SFX.later(paint)))paint()}
 // Remedy without WebGL: a ray from above and small crosses of light instead of leaves.
 function remedy(f,u){
  if(typeof s==='undefined'||!s?.players?.some(o=>o.c===2&&o.hp>0&&o.z===f.z&&Math.hypot(o.x-f.x,o.y-f.y)<.7))return false;holyRay(u,60,13);return true
@@ -301,11 +328,15 @@ const cuffArt=front=>sprite('cuff'+front,40,24,20,12,()=>{const n=9;for(let i=0;
 function cuffs(a,t,front){put(cuffArt(front),0,-3,0,a.ascended?1.3:1,undefined,cl((a.bound.until-t)/.2));if(front)glint(-11,-1,2+Math.sin(t*7),'#e4dcff')}
 // Blood Pact: drops circle the hero, more of them with every growth step.
 const drop=()=>sprite('blood',9,13,4.5,8,()=>{const p=k=>{g.beginPath();g.moveTo(0,-6.4*k);g.bezierCurveTo(1.6*k,-3*k,3.4*k,-.8*k,3*k,1.4*k);g.bezierCurveTo(2.4*k,4*k,-2.4*k,4*k,-3*k,1.4*k);g.bezierCurveTo(-3.4*k,-.8*k,-1.6*k,-3*k,0,-6.4*k)};p(1);g.strokeStyle='#24040a';g.lineWidth=2.2;g.stroke();g.fillStyle=grad(-3,-5,3,4,[[0,'#ff8a78'],[.4,'#f0202e'],[1,'#7a0414']]);g.fill();g.fillStyle='#fff0e8';g.beginPath();g.ellipse(-1.1,0,.7,1.3,.2,0,TAU);g.fill()},7);
+const bled=new Map(),s0=()=>typeof s==='undefined'?null:s;
 const pactSeal=()=>sprite('pactseal',48,48,24,24,()=>{for(const [c,w] of [['#2a040c',3.6],['#e0202e',1.7]]){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(0,0,19,0,TAU);g.stroke();g.beginPath();for(let i=0;i<=5;i++){const a=i*2*TAU/5-Math.PI/2;g.lineTo(Math.cos(a)*18,Math.sin(a)*18)}g.stroke()}});
 function pact(a,t,front){
  const k=cl((a.pact.until-t)/.3),n=3+(a.pact.tier|0),s=a.ascended?1.3:1;
- if(!front){glowAt(0,-10,30*s,'#e01528',.30*k);put(pactSeal(),0,0,t*.6,s,s,.65*k);if(a.pact.tier>=3){g.save();g.globalAlpha*=.4*k;ring(0,0,(C.craft?.pact.r||2.6)*S,'#2a040c',3);ring(0,0,(C.craft?.pact.r||2.6)*S,'#ff4a50',1.3);g.restore()}}
- for(let i=0;i<n;i++){const q=t*2.6+i*TAU/n,y=Math.sin(q);if((y>0)!==front)continue;put(drop(),Math.cos(q)*19*s,-15*s+y*6+Math.sin(t*3+i)*2,Math.cos(q)*.35,(.82+.16*y)*s,undefined,k)}
+ if(!front){glowAt(0,-10,30*s,'#e01528',.30*k);if(!markPic('bloodseal',0,0,54*s,t*.7,.92*k,1,.62))put(pactSeal(),0,0,t*.6,s,s,.65*k);if(a.pact.tier>=3){g.save();g.globalAlpha*=.4*k;ring(0,0,(C.craft?.pact.r||2.6)*S,'#2a040c',3);ring(0,0,(C.craft?.pact.r||2.6)*S,'#ff4a50',1.3);g.restore()}}
+ // Blood only moves when it really heals: the drops fly back to him.
+ if(!front)return;let q=bled.get(a.id);if(!q||t-q.seen>.5||t<q.seen){if(bled.size>30)bled.clear();bled.set(a.id,q={hp:a.hp,seen:t,runs:[]})}
+ if(a.hp>q.hp+1&&t-(q.runs.at(-1)?.[0]||0)>.12){const b=s0()?.players?.find(o=>o.id===a.focus&&o.hp>0),d=b?Math.atan2(b.y-a.y,b.x-a.x):t*7%TAU;q.runs.push([t,d]);if(q.runs.length>6)q.runs.shift()}q.hp=a.hp;q.seen=t;
+ for(const [at,d] of q.runs)for(let i=0;i<n;i++){const u=(t-at-i*.045)/.38;if(!(u>=0&&u<1))continue;const r=(1-ez(u))*46*s,o=Math.sin(u*Math.PI)*(i-(n-1)/2)*7;put(drop(),Math.cos(d)*r-Math.sin(d)*o,-15*s+Math.sin(d)*r*.8+Math.cos(d)*o,d-Math.PI/2,(.95-.35*u)*s,undefined,k)}
 }
 // The relic a hero wears floats beside his shoulder, no bigger than a coin.
 const charmArt=id=>sprite('charm'+id,22,22,11,11,()=>{const o=RUNEART.item(id);g.imageSmoothingQuality='high';g.drawImage(o,-10,-10,20,20)},4);
@@ -399,5 +430,5 @@ function render(f,t){
  ring(0,0,Math.max(1,r*k),'#3a141c',6*(1-u)+1);ring(0,0,Math.max(1,r*k),lit,3.4*(1-u)+.6);ring(0,0,Math.max(1,r*k*.7),col,2*(1-u)+.4);
  g.restore();return true;
 }
-return {forget(){sprites.clear();doubles.clear()},hush,windup,wallTick,halo:haloOver,shared,plates,hunted,remedy,ailing,grow,engaged,tether,leash,arrow,cuffs,pact,charm,decoy,badge,under,over,lift,scale:scaleOf,sky,icon,emblem,lootGear,field,render,duration,TONE,GOLD,cost:()=>sprites.size};
+return {forget(){sprites.clear();doubles.clear()},hush,windup,wallTick,halo:haloOver,shared,combo,threat,ready,plates,hunted,remedy,ailing,grow,engaged,tether,leash,arrow,cuffs,pact,charm,decoy,badge,under,over,lift,scale:scaleOf,sky,icon,emblem,lootGear,field,render,duration,TONE,GOLD,cost:()=>sprites.size};
 })();

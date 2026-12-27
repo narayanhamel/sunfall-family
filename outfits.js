@@ -66,6 +66,8 @@ const put=(o,x,y,rot=0,k=1,al=1,sx=1)=>{g.save();if(al<1)g.globalAlpha*=al;g.tra
 const glow=c=>part('glow'+c,20,20,10,10,()=>{const q=g.createRadialGradient(0,0,0,0,0,10);q.addColorStop(0,c);q.addColorStop(.35,c+'88');q.addColorStop(1,c+'00');g.fillStyle=q;g.fillRect(-10,-10,20,20)},3);
 // ---------------------------------------------------------------- promotions: one clear mark on the hero
 const FIRE=['#c8301c','#ff7a2c','#ffe39a'],ICE=['#1c6fd0','#5ad0ff','#eaffff'],VOLT=['#f0a020','#ffe04a','#ffffe0'];
+// width, lift, breath, speed, light, sway
+const LOOK={archmage:[54,8,.02,2.1,'#ff9a4a',.05],stormcaller:[52,6,.015,5.2,'#a070ff',.02],crusader:[50,10,.01,1.6,'#ffe9a8',0],warlord:[54,8,.015,2.6,'#ff5a24',.03],royal:[52,8,.02,1.9,'#ffd76a',0],pathfinder:[58,8,.03,3.4,'#5cf0a8',0]};
 const HEAD=[-38.5,-31.5,-38.5],TIP=[2.4,0,2.4];
 const M={
  crystal:c=>part('cry'+c[0],12,18,6,10,()=>{cel([0,-8,3.6,-1,0,6,-3.6,-1],c,2.4,.35);stroke([0,-7,-.4,-1,0,5],'#ffffffcc',.6)}),
@@ -82,7 +84,10 @@ function charge(a,t){const q=a.promo;switch(a.promotion){case 'warlord':return q
 // The Archmage's fire and ice hang over his hood. The one that lights up is the empowered one.
 function crystals(a,t,y,bob){for(const [d,p,q,el] of [[-1,FIRE,'#ff7a2c','fire'],[1,ICE,'#5ad0ff','ice']]){const on=a.promo?.until>t&&a.promo.next===el,x=d*(d<0?14:9),Y=y-(d<0?1:7)+bob*d;put(glow(q),x,Y,0,on?1.5:.9,on?.95:.55);put(M.crystal(p),x,Y,d*.2,on?1.05:.74)}}
 function mark(a,t,c,back,front,pace){
- const id=a.promotion;if(!id)return;const y=HEAD[c],bob=Math.sin(t*2.6+a.id)*.7,k=charge(a,t);
+ const id=a.promotion;if(!id)return;const y=HEAD[c],k=charge(a,t),q=LOOK[id];
+ // v31: one painting per mastery, worn behind the head and shoulders. It breathes, and it lights up when the mastery is charged.
+ if(!front&&q){const beat=Math.sin(t*q[3]+a.id),z=1+q[2]*beat+.06*k;put(glow(q[4]),0,y+8,0,2.3+k,.22+.35*k);
+  if(markPic(id,0,y+q[1]+beat*.5,q[0],q[5]*Math.sin(t*1.3+a.id),1,(back?-1:1)*z,z))return}
  // behind the body: banners, feathers, antlers
  if(!front){
   if(id==='crusader'){put(M.banner(1),back?6:-6,-13,back?.24:-.24,.82,1,back?1:-1)}
@@ -91,6 +96,7 @@ function mark(a,t,c,back,front,pace){
   else if(id==='stormcaller')for(const d of [-1,1]){put(glow('#a070ff'),d*13,y+2,0,.9+.5*k,.4+.4*k);put(M.bolt(),d*8,y+11,.12*d,.95+.12*k,1,d)}
   else if(id==='archmage'&&back)crystals(a,t,y,bob);
   return}
+ if(typeof markAtlas!=='undefined'&&markAtlas?.naturalWidth){if(k)vxSpark(back?14:-14,-43,2.6+Math.sin(t*3)*.9,'#fffbe2');return}
  if(id==='royal'){put(glow('#ffd76a'),0,y-1,0,1.1,.5+.1*Math.sin(t*2));put(M.crown(),TIP[c]*(back?0:.2),y+4.6,0,.86)}
  else if(id==='archmage'&&!back)crystals(a,t,y,bob);
  else if(id==='pathfinder'){for(const d of [-1,1])put(M.heel(),d*6.5,-2.5,-.3+Math.sin(t*9+d)*.12*(1+pace),.8,1,d)}

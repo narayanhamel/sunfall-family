@@ -67,16 +67,22 @@ function seaFill(left,right,up,bottom){
   for(let x=Math.floor(left/SEA_TILE)*SEA_TILE;x<right;x+=SEA_TILE)
    g.drawImage(tile,x,y,SEA_TILE,SEA_TILE);
 }
-// The owner's painted city objects: city.webp, 3 x 2 cells. Until it is loaded the drawn ones stand in.
-// His picks of 27 Dec 2026: merchant, stairs, trees and temple stay drawn until he paints new ones. Add a name here when it arrives.
-const CITY=['gold','lantern','crate','boat','wall','grate'];
+// The owner's painted city objects: city.webp, 5 x 4 cells. Until it is loaded the drawn ones stand in.
+const CITY=['gold','lantern','crate','boat','wall','grate','merchant','stairs','tree0','tree1','tree2','tree3','temple0','temple1','tree4','tree5','tree6'];
+// marks.webp, 4 x 2 cells: the six masteries, the seal of Blood Pact and the sign of the hunted.
+const MARKS=['archmage','stormcaller','crusader','warlord','royal','pathfinder','bloodseal','hunted'];let markAtlas=null;
+function markPic(name,x,y,w,rot=0,al=1,sx=1,sy=1){
+ if(!markAtlas?.complete||!markAtlas.naturalWidth)return false;const i=MARKS.indexOf(name),z=markAtlas.naturalWidth/4;
+ g.save();if(al<1)g.globalAlpha*=al;g.translate(x,y);g.scale(sx,sy);if(rot)g.rotate(rot);g.drawImage(markAtlas,i%4*z,Math.floor(i/4)*z,z,z,-w/2,-w/2,w,w);g.restore();return true
+}
 let cityAtlas=null,cityPainted=false;
 function cityPic(name,x,y,w,h=w){
- const i=CITY.indexOf(name);if(!cityPainted||i<0)return false;const z=cityAtlas.naturalWidth/3,q=g.imageSmoothingQuality;
- g.imageSmoothingQuality='high';g.drawImage(cityAtlas,i%3*z+.5,Math.floor(i/3)*z+.5,z-1,z-1,x,y,w,h);g.imageSmoothingQuality=q;return true
+ const i=CITY.indexOf(name);if(!cityPainted||i<0)return false;const z=cityAtlas.naturalWidth/5,q=g.imageSmoothingQuality;
+ g.imageSmoothingQuality='high';g.drawImage(cityAtlas,i%5*z+.5,Math.floor(i/5)*z+.5,z-1,z-1,x,y,w,h);g.imageSmoothingQuality=q;return true
 }
 function initArtMaterials(){
  if(typeof Image==='undefined')return;
+ markAtlas=new Image();markAtlas.src='marks.webp';
  cityAtlas=new Image();cityAtlas.onload=()=>{const done=()=>{cityPainted=true;artForget()};cityAtlas.decode?cityAtlas.decode().then(done,done):done()};cityAtlas.src='city.webp';
  materialAtlas=new Image();
  materialAtlas.onload=()=>{materialReady=true;bg=null;depths=null;waterLayer=null;stoneGrain=null;buildings.clear();architecturalDetails.clear()};
@@ -406,7 +412,9 @@ function terraceFloor(h,w,l){
 function crown(x,y){
  const autumn=x>25*S&&y>16*S,leaves=autumn?['#563d35','#955136','#bc7545','#e3ad62']:y>28*S?['#214849','#32746a','#62aa8a','#a4d5ac']:['#284935','#48734b','#7ba24f','#bdce79'];
  artEllipse(x+5,y+7,24,17,artRadial(x+5,y+7,31,[[0,'#1b2a1c80'],[1,'#16232200']]));
- if(cityPic(autumn?'tree1':y>28*S?'tree2':'tree0',x-36,y-57,72))return;
+ // A district keeps its own trees: oak and blossom in the north, olive and cedar in the old town, autumn and cedar in the east, palms at the harbour.
+ // 0 oak, 1 autumn, 2 coconut palm, 3 blossom, 4 date palm, 5 cedar, 6 olive
+ const tx=Math.floor(x/S),ty=Math.floor(y/S),pick=(tx*7+ty*3)%5,kind=ty>28?(pick&1?4:2):autumn?(pick===1?5:1):ty>15?(pick<3?6:5):pick<2?3:pick<4?0:5;if(cityPic('tree'+kind,x-36,y-60,72))return;
  // Visible anchored trunk and branching limbs, then one organic painted silhouette.
  bevelPoly('#6d4b35','#3c332c',.85,x-5,y+8,x-3,y-17,x+2,y-14,x+4,y+7,x+9,y+10,x+1,y+8,x-8,y+12);
  for(const [u,v] of [[-13,-15],[14,-12],[4,-23]])line(x,y-7,x+u,y+v,'#78533b',2.4);
@@ -828,9 +836,9 @@ function vxBeam(f,age,duration){
 function vxNumber(f,age){
  // In a crowd only the numbers on you and on your target stay loud.
  const busy=vxLoud>7,mine=!busy||typeof p==='undefined'||!p||Math.hypot(f.x-p.x,f.y-p.y)<.7||vxPrey&&Math.hypot(f.x-vxPrey.x,f.y-vxPrey.y)<.9;
- if(f.mute)return;const text=f.sum?'−'+f.sum:String(f.text),dmg=/^[−-]\d/.test(text),n=dmg?+text.slice(1):0,dur=dmg?.8:Math.max(.8,f.life),u=age/dur;if(!(u>=0&&u<1))return;
- const pop=1+.9*Math.exp(-age*17)-.35*Math.exp(-age*38),side=(vxHash(f.end*7+f.x)-.5)*(dmg?14:0)+[0,-24,24,-13,15][f.slot|0],size=(dmg?vxClamp(n/90)*9+12:text[0]==='+'?13:12)*pop*(mine?1:.68)*(f.plated?.72:1);
- g.save();g.globalAlpha*=(1-vxSmooth((u-.6)/.4))*(mine?1:.55);label(dmg?text.slice(1):text,side*(.4+u*.6),-34-(f.row|0)*12-vxEase(u)*(dmg?20:26),f.plated?'#c3cad6':dmg&&f.color==='#ffdda3'?'#fff3d2':f.color,Math.round(size*2)/2);g.restore()
+ if(f.mute||f.text==='HUNTED')return;const text=f.sum?'−'+f.sum:String(f.text),dmg=/^[−-]\d/.test(text),n=dmg?+text.slice(1):0,dur=dmg?(f.combo?1.05:.8):Math.max(.8,f.life),u=age/dur;if(!(u>=0&&u<1))return;
+ const pop=1+.9*Math.exp(-age*17)-.35*Math.exp(-age*38),side=dmg?[21,-21,33,-33,27][f.slot|0]+(vxHash(f.end*7+f.x)-.5)*5:0,wide=f.combo&&mine?1.6:1,size=(dmg?vxClamp(n/90)*9+12:text[0]==='+'?13:12)*pop*(mine?1:.68)*(f.plated?.72:1)*(f.combo&&mine?1.3:1);
+ g.save();g.globalAlpha*=(1-vxSmooth((u-.6)/.4))*(mine?1:.55);label(dmg?text.slice(1):text,side*wide,dmg?(f.combo?-10:-20)-(f.row|0)*11-vxEase(u)*18:20+(f.row|0)*13+vxEase(u)*5,f.plated?'#c3cad6':dmg&&f.combo&&mine?'#ffc23d':dmg&&f.color==='#ffdda3'?'#fff3d2':f.color,Math.round(size*2)/2);g.restore()
 }
 function vxHit(f,age,duration){
  const u=vxClamp(age/duration),healing=String(f.text).startsWith('+'),damage=/^[−-]\d/.test(String(f.text)),fade=1-vxSmooth((u-.52)/.48);
@@ -894,11 +902,14 @@ const vxEvents=new Map();
 let vxLoud=0,vxPrey=null;
 let vxLastTime=-Infinity,vxLife='',vxLastMode='';
 // Many hits on one body: spread the numbers, and add quick ones together.
+const vxCombo=new Set(['FLARE','CRIPPLE','TAILWIND']);
 function vxTally(e,t){
  const n=+(/^[−-](\d+)/.exec(String(e.text))||[])[1];let live=0,lead=null;if(e.plated||!n){for(const o of vxEvents.values())if(o.type==='hit'&&o.row!==undefined&&Math.hypot(o.x-e.x,o.y-e.y)<.7&&t-(o.end-o.life)<.7)live++;e.row=live%4;return}
  for(const o of vxEvents.values())if(o.type==='hit'&&o.sum&&Math.hypot(o.x-e.x,o.y-e.y)<.7&&t-(o.end-o.life)<.7){live++;if(t-(o.end-o.life)<.24)lead=o}
  if(lead&&live>1){lead.sum+=n;e.mute=true;return}
- e.sum=n;e.slot=live%5
+ e.sum=n;e.slot=live%5;
+ // The number of a combo hit lands big and stays a little longer.
+ for(const o of vxEvents.values())if(o.type==='hit'&&vxCombo.has(o.text)&&Math.hypot(o.x-e.x,o.y-e.y)<.7&&Math.abs((o.end-o.life)-(e.end-e.life))<.05)e.combo=1
 }
 function vxCollect(s,p,visible){
  const t=s.time,life=[p.id,p.born,p.life,p.z].join(':'),mode=String(s.duel)+'/'+String(s.party?.mode);
@@ -1204,7 +1215,7 @@ function shop(m){
  // A single real collision footprint: x +/- 32, y 0..25.6. Raised top shifts NW.
  const variant=m?.name?.includes('Tower')?'#64528b':m?.name?.includes('Gate')?'#95583b':'#226d63';
  artEllipse(3,14,39,22,'#06151b66');
- if(cityPic('merchant',-43,-49.6,80))return;
+ if(cityPic('merchant',-38,-41.6,76))return;
  // The merchant stands BEHIND the counter, in a small gold-trimmed travel cloak.
  at(-4,-10,()=>{
   artEllipse(1,7,13,8,'#0e1c245e');
@@ -1451,7 +1462,7 @@ function ground(){
  for(let a of C.trees)crown(a.x*S,a.y*S);
  for(let a of C.temples)at(a.x*S,a.y*S,()=>{
  artEllipse(3,7,68,64,artRadial(3,7,69,[[0,'#071219af'],[1,'#07121900']]));
- if(cityPic('temple',-71,-71,142)){for(const i of [-40,40])for(const j of [-44,38])artGlow(i,j-4,28,'#ff9b43',.5);return}
+ if(cityPic(a.x<20?'temple0':'temple1',-65,-65,130)){for(const i of [-34,34])for(const j of [-35,35])artGlow(i,j,26,'#ff9b43',.5);return}
  dot(0,0,62,'#181e24');dot(0,0,59,artRadial(-21,-24,107,[[0,'#c3ab80'],[.48,'#776951'],[1,'#302f2d']]));
  for(const [r,col,w] of [[58,'#dec89a',1.5],[54,'#453a2b',3],[50,'#c6a165',1.7],[44,'#e3cda370',.8],[35,'#b99b62',1.6]])ring(0,0,r,col,w);
  for(let i=0;i<12;i++){
@@ -2070,9 +2081,7 @@ function actor(a,t){
  let mark=a.marks[me];
  if(C.allied(p,a))ring(0,0,17,'#91ff93',2);
  if(p.focus===a.id){if(p.c===0&&a.freezeImmune>t)label('Ice immune '+Math.ceil(a.freezeImmune-t)+'s',0,-93,'#bdfaff',9);asc()?.engaged(a,p,t)}
- const many=asc()?.shared(a,s,t);
- if(many)asc().halo(a,many,t);else if(p.c===2&&asc()&&mark?.end>t)asc().halo(a,mark,t);
- else if(mark?.end>t){
+ if(!asc()&&mark?.end>t){
  for(let i=0;i<mark.n;i++)at(i*9-4,-70,()=>poly(gold,0,-4,4,0,0,4,-4,0));
  rect(-10,-64,20*(mark.end-t)/3.2,1,gold)
  }
@@ -2084,9 +2093,6 @@ function actor(a,t){
   if(!fxOn())vxDash({...a,rush:a.c===1&&a.buff>t?a.rush:a.angle},t,a.c===2?'#ffedb8':color);
   if(a.buff>t)ring(0,0,15,color+'bb',1.2);
  }
- // a Paladin has marked you: his halo hangs over your own head as well
- const mine=self&&asc()?.shared(a,s,t);if(mine)asc().halo(a,mine,t);
- else if(self&&asc()?.halo)for(const o of s.players)if(o.c===2&&o.id!==me&&a.marks[o.id]?.end>t){asc().halo(a,a.marks[o.id],t);break}
  // Your own ring: one ellipse on the street around your feet. The same line, only its front half,
  // is drawn again above fire and smoke, so you never lose yourself. Both always share one shape.
  if(self){ownRing(0,Math.PI*2);if(fxOn())SFX.later(()=>ownRing(.12,Math.PI-.12))}
@@ -2103,7 +2109,7 @@ function actor(a,t){
  if(god&&s.wraths?.length)asc().windup(a,s,t,false);if(asc()&&a.plates?.until>t)asc().plates(a,s,t,false);if(asc()&&a.pact?.until>t)asc().pact(a,t,false);if(asc()&&a.bound?.until>t)asc().cuffs(a,t,false);
  g.save();if(a.veil>t)g.globalAlpha=.48;
  if(god){god.under(a,t);const k=god.scale(a);g.save();g.scale(k,k);fighter(a,t);g.restore();god.over(a,t)}else fighter(a,t);if(asc())asc().ailing(a,t);g.restore();
- if(asc()&&a.ascended&&s.wraths?.length)asc().windup(a,s,t,true);if(self&&asc())asc().wallTick(a,t);
+ if(asc()&&a.ascended&&s.wraths?.length)asc().windup(a,s,t,true);if(asc()){if(self){asc().wallTick(a,t);asc().ready(a,t)}else asc().threat(a,t)}
  if(asc()&&a.plates?.until>t)asc().plates(a,s,t,true);if(asc()&&a.hunted>t)asc().hunted(a,t);if(asc()&&a.pact?.until>t)asc().pact(a,t,true);if(asc()&&a.bound?.until>t)asc().cuffs(a,t,true);
  const hid=(self||p.focus===a.id&&!C.allied(p,a)&&Math.hypot(a.x-p.x,a.y-p.y)<9)&&fxOn()&&SFX.covered?.(a);
  if(hid>0)SFX.later(()=>{g.save();g.globalAlpha=(self?.9:.62)*hid*(a.veil>t?.5:1);if(god){const k=god.scale(a);g.scale(k,k)}fighter(a,t);g.restore()});
@@ -2138,7 +2144,7 @@ function actor(a,t){
  const plate=(isRival(a)?'⚔ ':typeof BUILDS!=='undefined'&&!self&&a.posse!=null&&BUILDS.comrade(a)?'☀ ':'')+a.name+(a.kills>=3&&a.godsLeft==null?'  ★'+a.kills:''),title=god?a.ascended.name||'Ascended':a.title;
  if(title&&god)label(god?String(title).toUpperCase():String(title),0,-59,god?'#ffcf62':'#e3cf9f',7.5);
  if(a.rays&&asc())nameSun(a.rays,plate);
- label(plate,0,-48,god&&!self&&a.team==null?'#ffe6a6':a.team!=null?(a.team?'#ff8080':'#80baff'):self?'#a2ffe1':isRival(a)?'#ffcd73':'white',9);const bar=()=>{rect(-16,-45,32,5,'#070d14');rect(-15,-44,30,3,'#493843');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),3,self?'#8fd7aa':'#df7770');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),1,self?'#d6f5d9':'#ffd2a6')};if(!(fxOn()&&SFX.later(bar)))bar();g.restore()
+ label(plate,0,-48,god&&!self&&a.team==null?'#ffe6a6':a.team!=null?(a.team?'#ff8080':'#80baff'):self?'#a2ffe1':isRival(a)?'#ffcd73':'white',9);const bar=()=>{rect(-16,-45,32,5,'#070d14');rect(-15,-44,30,3,'#493843');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),3,self?'#8fd7aa':'#df7770');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),1,self?'#d6f5d9':'#ffd2a6');if(!self)asc()?.combo(a,t)};if(!(fxOn()&&SFX.later(bar)))bar();g.restore()
 }
 // Cache the static walls, roof or cutaway separately per building and visible level.
 const buildings=new Map();
@@ -2293,7 +2299,7 @@ function paintFrame(s,p){
   add(m,()=>{
    cityProp('shop'+m.name,-48,-52,91,92,()=>shop(m));
    if(!s.duel){
-    label('◆ '+m.name,CITY.includes('merchant')?-4:0,CITY.includes('merchant')&&cityPainted?-49:-29,'#92ffcf',10)
+    label('◆ '+m.name,0,cityPainted?-37:-29,'#92ffcf',10)
    }
   })
  }
