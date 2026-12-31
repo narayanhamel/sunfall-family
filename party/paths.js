@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS=(()=>{
-const VERSION='61.0 party 0.7',L=LEGACY.data,make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(parent,...kids)=>{parent.append(...kids);return parent};
+const VERSION='61.0 party 0.8',L=LEGACY.data,make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(parent,...kids)=>{parent.append(...kids);return parent};
 const LIVES='sunfall.lives.1',AUTO='sunfall.auto.1',OLD='sunfall.safety.1',TAB=(()=>{const fresh=Math.random().toString(36).slice(2,10);try{const k='sunfall.tab',v=sessionStorage.getItem(k)||fresh;sessionStorage.setItem(k,v);return v}catch{return fresh}})();
 // Two places per class: the life you play (auto, written all the time) and one you put aside (lives).
 // Always read fresh, so two open tabs cannot both continue one.
