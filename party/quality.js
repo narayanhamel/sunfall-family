@@ -13,7 +13,7 @@ const STEPS=[['high',{}],['high',{px:1250e3,fx:.85,parts:.85}],['medium',mid],['
 const RANGE={auto:[0,6],high:[0,0],medium:[2,3],low:[4,6]};
 const ua=navigator.userAgent||'',apple=/iPhone|iPad|iPod/.test(ua)||/Mac/.test(ua)&&navigator.maxTouchPoints>1,mem=navigator.deviceMemory||0,cores=navigator.hardwareConcurrency||0;
 let S={mode:'auto',step:null,no:{}};
-try{const v=localStorage.getItem(KEY);if(v&&RANGE[v])S.mode=v;else if(v){const o=JSON.parse(v);if(o&&RANGE[o.mode])S={mode:o.mode,step:Number.isInteger(o.step)&&STEPS[o.step]?o.step:null,no:o.no&&typeof o.no==='object'?o.no:{},gpu:typeof o.gpu==='string'?o.gpu:undefined,ms:+o.ms||undefined}}}catch{}
+try{const v=localStorage.getItem(KEY);if(v&&RANGE[v])S.mode=v;else if(v){let o=JSON.parse(v);if(typeof o==='string')o={mode:o};if(o&&RANGE[o.mode])S={mode:o.mode,step:Number.isInteger(o.step)&&STEPS[o.step]?o.step:null,no:o.no&&typeof o.no==='object'?o.no:{},gpu:typeof o.gpu==='string'?o.gpu:undefined,ms:+o.ms||undefined}}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 // ---------------------------------------------------------------- a quick look at the device, once
 function chip(){try{const e=document.createElement('canvas');e.width=e.height=1;const k=e.getContext('webgl');if(!k)return 'none';const x=k.getExtension('WEBGL_debug_renderer_info'),n=String(k.getParameter(x?x.UNMASKED_RENDERER_WEBGL:k.RENDERER)||'');k.getExtension('WEBGL_lose_context')?.loseContext();return n.slice(0,80)}catch{return ''}}

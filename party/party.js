@@ -111,7 +111,7 @@ setInterval(()=>{if(!playing||waits.length<60)return;const w=waits.splice(0).sor
  try{NET.fetch('/report',{method:'POST',body:JSON.stringify({soul:soul.slice(0,6),ua:navigator.userAgent.slice(0,140),px:[innerWidth,innerHeight,devicePixelRatio],mem:navigator.deviceMemory,cores:navigator.hardwareConcurrency,host:NET.hosting,q:window.QUALITY?[QUALITY.mode,QUALITY.level]:null,frame:[at(.5),at(.9),at(.99)],ping:Math.round(n.ping||0),loss:+(n.loss||0).toFixed(3),path:n.path,n:s.players.length,oops})}).catch(()=>{})}catch{}},30000);
 
 // ---------------------------------------------------------------- go
-$('name').value=get('name')||$('name').value||'';$('name').addEventListener('change',()=>{set('name',$('name').value.trim());NET.setName?.($('name').value.trim())});$('name').addEventListener('input',()=>set('name',$('name').value.trim()));
+$('name').value=get('name')||'';$('name').addEventListener('change',()=>{set('name',$('name').value.trim());NET.setName?.($('name').value.trim())});$('name').addEventListener('input',()=>set('name',$('name').value.trim()));
 let asked=false;
 // Before "Into the city": there has to be a city, and a name helps the others.
 function ready(){if(!code){welcome();return false}awake();if(!$('name').value.trim()&&!asked){asked=true;tell('Type your name first, so the others know you');document.querySelector('#home input')?.focus();return false}return true}
