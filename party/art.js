@@ -1326,10 +1326,10 @@ function sewerLantern(x,y,kind){
   dot(0,-1,1.6,'#fff1c4')
  })
 }
-function vaults(){
- depths=document.createElement('canvas');const fine=lever()?.bg||ART_SCALE;depths.width=C.W*S*fine;depths.height=C.H*S*fine;
- const old=g;g=depths.getContext('2d');g.scale(fine,fine);seed=291;
- sewerLamps=[];
+function* sewerBits(cv){
+ const fine=lever()?.bg||ART_SCALE;cv.width=C.W*S*fine;cv.height=C.H*S*fine;
+ g=cv.getContext('2d');g.scale(fine,fine);seed=291;
+ const lamps=[];
  // Paint continuous horizontal runs of actual tunnel tiles, not each game
  // grid cell. C.tunnel is the only source of floor and boundary topology.
  for(let y=0;y<C.H;y++){
@@ -1337,8 +1337,9 @@ function vaults(){
    if(!C.tunnel(x,y)){x++;continue}
    const start=x;while(x<C.W&&C.tunnel(x,y))x++;
    const w=(x-start)*S,p=underPalette(y);
-   stoneCourses(start*S,y*S,w,S,p,16,24);
+   stoneCourses(start*S,y*S,w,S,p,16,24);yield;
    for(let i=start;i<x;i++){
+    if((i-start)%6===5)yield;
     const u=i*S,v=y*S,n=!C.tunnel(i,y-1),b=!C.tunnel(i,y+1),left=!C.tunnel(i-1,y),right=!C.tunnel(i+1,y);
     // Edge lighting and wet stone reveal the exact silhouette of the path.
     if(n)rect(u,v,S,8,artGradient(u,v,u,v+8,[[0,'#182c3588'],[1,'#182c3500']]));
@@ -1354,10 +1355,10 @@ function vaults(){
  for(let y=0;y<C.H;y++)for(let x=0;x<C.W;){
   if(C.tunnel(x,y)){x++;continue}
   if(C.tunnel(x,y+1)){
-   const begin=x;while(x<C.W&&!C.tunnel(x,y)&&C.tunnel(x,y+1))x++;
+   yield;const begin=x;while(x<C.W&&!C.tunnel(x,y)&&C.tunnel(x,y+1))x++;
    sewerWall(begin*S,y*S,(x-begin)*S,y<21?0:y<30?1:2);
-   for(let q=begin+1;q<x;q+=4)sewerLamps.push({x:(q+.5)*S,y:(y+1)*S-10,kind:y<21?0:y<30?1:2});
-   if(x-begin===1)sewerLamps.push({x:(begin+.5)*S,y:(y+1)*S-10,kind:y<21?0:y<30?1:2});
+   for(let q=begin+1;q<x;q+=4)lamps.push({x:(q+.5)*S,y:(y+1)*S-10,kind:y<21?0:y<30?1:2});
+   if(x-begin===1)lamps.push({x:(begin+.5)*S,y:(y+1)*S-10,kind:y<21?0:y<30?1:2});
    continue
   }
   const u=x*S,v=y*S;
@@ -1365,7 +1366,7 @@ function vaults(){
   for(const d of [-1,1])if(C.tunnel(x+d,y)){
    const xx=d===-1?u:u+26;stoneCourses(xx,v,6,S,masonry.underwall,10,7);rect(d===-1?u:u+31,v,1,S,'#91a39a')
   }
-  x++
+  x++;if(x%8===0)yield
  }
  // A few old circular drain/inlay covers at the established intersection
  // landmarks, painted only within walkable space. No new interaction.
@@ -1376,9 +1377,10 @@ function vaults(){
  });
  // Baked source-shaped pools over the existing wall and floor. Only the
  // small visible flames below are animated; no per-frame grid scan.
- for(const a of sewerLamps){artGlow(a.x,a.y+11,41,a.kind<2?'#76d8be':'#e6a759',.27);sewerLantern(a.x,a.y,a.kind)}
- g=old
+ for(const a of lamps){yield;artGlow(a.x,a.y+11,41,a.kind<2?'#76d8be':'#e6a759',.27);sewerLantern(a.x,a.y,a.kind)}
+ sewerLamps=lamps
 }
+function vaults(){depths=paintAll('sewer')}
 function below(s,p,visible){
  if(!depths)vaults();g.drawImage(depths,S,S,C.W*S,C.H*S);
  for(const a of sewerLamps)if(visible(a.x+S,a.y+S,60)){
@@ -1439,34 +1441,35 @@ function drawHatches(s,p,inside){
  }
 }
 
-function ground(){
- bg=document.createElement('canvas');const fine=lever()?.bg||ART_SCALE;bg.width=(C.W*S+2*QUAY_MARGIN)*fine;bg.height=(C.H*S+2*QUAY_MARGIN)*fine;let old=g;g=bg.getContext('2d');g.scale(fine,fine);g.translate(QUAY_MARGIN,QUAY_MARGIN);seed=113;
+function* streetBits(cv){
+ const fine=lever()?.bg||ART_SCALE;cv.width=(C.W*S+2*QUAY_MARGIN)*fine;cv.height=(C.H*S+2*QUAY_MARGIN)*fine;g=cv.getContext('2d');g.scale(fine,fine);g.translate(QUAY_MARGIN,QUAY_MARGIN);seed=113;
  const W=C.W*S,H=C.H*S;
  // Broad painted surfaces: west is warm sandstone, east more lilac stone,
  // southern quays cooler with diffused color. No artificial tile outlines.
- pavers(0,0,21*S,H,'#514b4c55');pavers(25*S,0,21*S,H,'#3c566b78');
+ pavers(0,0,21*S,H,'#514b4c55');yield;pavers(25*S,0,21*S,H,'#3c566b78');
  rect(0,0,21*S,H,artGradient(0,0,0,H,[[0,'#c89a6321'],[.40,'#00000000'],[.72,'#46766d2b'],[1,'#315a702e']]));
  rect(25*S,0,21*S,H,artGradient(25*S,0,25*S,H,[[0,'#718f9912'],[.50,'#00000000'],[1,'#a26e5d35']]));
  for(const [x,w] of [[0,21*S],[25*S,21*S]]){
-  promenade(x,14*S,w,x===0);
+  yield;promenade(x,14*S,w,x===0);
  }
+ yield;
  // Continuous canal, and seawalls/bridges matching the original walkable spans.
  rect(21*S,0,4*S,H,'#1b7785');material(3,21*S,0,4*S,H,21*S,0);
- quay(21*S,H,H,-Math.PI/2);quay(25*S,0,H,Math.PI/2);
- for(const y of [4,14,24,35])at(21*S,y*S,()=>stoneBridge());
+ yield;quay(21*S,H,H,-Math.PI/2);yield;quay(25*S,0,H,Math.PI/2);
+ for(const y of [4,14,24,35]){yield;at(21*S,y*S,()=>stoneBridge())}
  // The outside walls are baked into the same cached ground layer. Their
  // decorative contact shadow extends beyond the island, not into collision.
  // Leave the canal open at both mouths.
- quay(0,0,H,Math.PI/2);quay(W,H,H,-Math.PI/2);
+ yield;quay(0,0,H,Math.PI/2);yield;quay(W,H,H,-Math.PI/2);
  quay(21*S,0,21*S,Math.PI);quay(W,0,21*S,Math.PI);
- quay(0,H,21*S,0);quay(25*S,H,21*S,0);
+ yield;quay(0,H,21*S,0);yield;quay(25*S,H,21*S,0);
  for(const [x,y] of [[0,0],[W,0],[0,H],[W,H]]){
   const u=x?x-9:x-10,v=y?y-9:y-10;
   rect(u,v,19,19,'#7c7568');stoneChip(u+.5,v+.5,18,18,masonry.edge)
  }
 
  for(const h of C.homes){
-  const x=h.x*S,y=h.y*S,w=h.w*S,l=h.h*S;
+  yield;const x=h.x*S,y=h.y*S,w=h.w*S,l=h.h*S;
   // Cached soft ambient contact and cast shadow, instead of many hard rectangles.
   artEllipse(x+w*.5+7,y+l*.92+5,w*.61,l*.25,artRadial(x+w*.52,y+l*.92+5,w*.64,[[0,'#25323a70'],[.73,'#25323a3b'],[1,'#25323a00']]));
   rect(x+3,y+3,w+4,l+8,'#202c3230');
@@ -1481,8 +1484,8 @@ function ground(){
   line(x+16,y+1,x+16,y+4,'#7f6d54',.7);
  }
  for(let x of [20,25])for(let y of [2,8,12,18,22,28])at(x*S+16,y*S,()=>{if(cityPainted){artEllipse(3,3,12,6,'#0a101a70');cityPic('lantern',-24.5,-40.4,49);light(0,-26,34,'#ffc056');return}dot(0,0,7,wood);rect(-2,-25,4,26,ink);rect(-6,-30,12,12,ink);rect(-4,-28,8,8,gold);light(0,-24,32,'#ffc056');dot(0,-24,3,'#fffec7')});
- for(let a of C.trees)crown(a.x*S,a.y*S);
- for(let a of C.temples)at(a.x*S,a.y*S,()=>{
+ for(let a of C.trees){yield;crown(a.x*S,a.y*S)}
+ for(let a of C.temples){yield;at(a.x*S,a.y*S,()=>{
  artEllipse(3,7,68,64,artRadial(3,7,69,[[0,'#071219af'],[1,'#07121900']]));
  if(cityPic(a.x<20?'temple0':'temple1',-65,-65,130)){for(const i of [-34,34])for(const j of [-35,35])artGlow(i,j,26,'#ff9b43',.5);return}
  dot(0,0,62,'#181e24');dot(0,0,59,artRadial(-21,-24,107,[[0,'#c3ab80'],[.48,'#776951'],[1,'#302f2d']]));
@@ -1503,10 +1506,11 @@ function ground(){
   poly('#ff9f3f',i-4,j-1,i-5,j-9,i,j-21,i+5,j-11,i+4,j-1);
   poly('#fff1bb',i-2,j-3,i-2,j-10,i+1,j-15,i+3,j-6)
  }
- });
- promenadeSeal(15*S,15*S,true);promenadeSeal(31*S,15*S,false);
- g=old
+ })}
+ yield;promenadeSeal(15*S,15*S,true);promenadeSeal(31*S,15*S,false);
+ yield
 }
+function ground(){bg=paintAll('street')}
 function wovenRug(x,y,w,h,a){
  // Visible thickness, woven threads, a tasteful geometric border, fringes
  // and emblem. The rug remains a completely flush floor decoration.
@@ -2237,6 +2241,17 @@ function actor(a,t){
  label(plate,0,-48,god&&!self&&a.team==null?'#ffe6a6':a.team!=null?(a.team?'#ff8080':'#80baff'):self?'#a2ffe1':isRival(a)?'#ffcd73':'white',9);const bar=()=>{rect(-16,-45,32,5,'#070d14');rect(-15,-44,30,3,'#493843');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),3,self?'#8fd7aa':'#df7770');rect(-15,-44,30*Math.max(0,a.hp/C.maxHP(a)),1,self?'#d6f5d9':'#ffd2a6');if(!self)asc()?.combo(a,t)};if(!(fxOn()&&SFX.later(bar)))bar();g.restore()
 }
 // Cache the static walls, roof or cutaway separately per building and visible level.
+// v60: the streets and the sewer are painted in small pieces, long before you need them. Every piece finds the brush and the dice as the
+// last one left them, so the picture is the same as in one go. Who needs it at once gets the rest at once.
+const paintJobs={};
+function paintBits(name,ms){
+ const key=[materialReady,cityPainted,typeof lever==='function'?lever()?.bg||0:0].join();let o=paintJobs[name];
+ if(!o||o.key!==key){const cv=document.createElement('canvas');cv.fine=typeof lever==='function'?lever()?.bg||2:2;o=paintJobs[name]={key,cv,brush:null,dice:0,run:(name==='street'?streetBits:sewerBits)(cv)}}
+ const old=g,dice=seed,end=ms===Infinity?ms:performance.now()+ms;let done=false;if(o.brush){g=o.brush;seed=o.dice}
+ try{do done=o.run.next().done;while(!done&&(end===Infinity||performance.now()<end))}catch(e){delete paintJobs[name];throw e}finally{o.brush=g;o.dice=seed;g=old;seed=dice}
+ if(done)delete paintJobs[name];return done?o.cv:null
+}
+const paintAll=name=>paintBits(name,Infinity);
 const buildings=new Map();
 function cachedHouse(h,level){
  const layer=houseLayer(h,level);g.drawImage(layer,(h.x-level)*S-8,(h.y-level)*S-8,(h.w+level)*S+16,(h.h+level)*S+16)
@@ -2256,16 +2271,7 @@ function houseLayer(h,level){
  }
  return layer
 }
-// While you are in the menu or on the ground, the city is painted ahead: first the streets, then the roofs one by one.
-// Otherwise a slow phone stands still for a second or two when you walk in, and a moment at every new house.
-function paintAhead(){
- try{
-  if(document.hidden||!materialReady||!cityPainted||typeof playing==='undefined'||playing&&p?.hp>0)return;
-  if(!bg)return ground();
-  for(const h of C.homes){const l=C.top({x:-9,y:-9,z:0},h);if(l&&!buildings.has(h.x+','+h.y+','+l))return void houseLayer(h,l)}
- }catch{}
-}
-if(typeof setInterval==='function'&&typeof window!=='undefined'&&typeof navigator!=='undefined'){const idle=window.requestIdleCallback;setInterval(()=>idle?idle(paintAhead,{timeout:900}):paintAhead(),450)}
+
 // When big spells overlap, the edge of an enemy warning is drawn once more above the glow.
 function warnEdge(s,o,p,t){
  if(t>=o.start||o.id===p.id||Math.hypot(o.x-p.x,o.y-p.y)>o.r+3)return;

@@ -28,7 +28,8 @@ if(S.step==null)S.step=guess();step=fit(S.step);
 // ---------------------------------------------------------------- the watch
 const N=240,ring=new Float32Array(N),stamp=new Float64Array(N),copy=new Float32Array(N);let n=0,at=0,lastAt=0,lastDrawn=-1,look=0,rest=0,late=0,good=0,since=0,idle=16.7,idleAt=0,shownFps=60,p90=16.7;
 const clear=(wait=1500)=>{n=0;lastAt=0;late=good=0;rest=performance.now()+wait};
-function go(i,why){i=fit(i);if(i===step)return;const old=STEPS[step].q;step=i;S.step=i;if((old.bg||2)<(STEPS[i].q.bg||2)&&typeof bg!=='undefined'){bg=null;depths=null;buildings.clear()}since=performance.now();clear();save();api.why=why;try{dispatchEvent(new CustomEvent('sunfall-quality',{detail:{level:api.level,mode:S.mode,step}}))}catch{}tell()}
+function go(i,why){i=fit(i);if(i===step)return;const old=STEPS[step].q;step=i;S.step=i;// sharper ground again: ahead.js paints it in the background and swaps it in when it is done
+ since=performance.now();clear();save();api.why=why;try{dispatchEvent(new CustomEvent('sunfall-quality',{detail:{level:api.level,mode:S.mode,step}}))}catch{}tell()}
 const barred=i=>S.no[i]&&Date.now()-S.no[i]<DAY&&Date.now()>=S.no[i];
 function watch(t){requestAnimationFrame(watch);
  const on=typeof playing!=='undefined'&&playing&&!document.hidden;

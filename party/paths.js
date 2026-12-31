@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS=(()=>{
-const VERSION='59.0 party 0.3',L=LEGACY.data,make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(parent,...kids)=>{parent.append(...kids);return parent};
+const VERSION='60.0 party 0.4',L=LEGACY.data,make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(parent,...kids)=>{parent.append(...kids);return parent};
 const LIVES='sunfall.lives.1',AUTO='sunfall.auto.1',OLD='sunfall.safety.1',TAB=(()=>{const fresh=Math.random().toString(36).slice(2,10);try{const k='sunfall.tab',v=sessionStorage.getItem(k)||fresh;sessionStorage.setItem(k,v);return v}catch{return fresh}})();
 // Two places per class: the life you play (auto, written all the time) and one you put aside (lives).
 // Always read fresh, so two open tabs cannot both continue one.
@@ -234,7 +234,10 @@ function stats(){
 }
 
 // ---------------------------------------------------------------- patch notes
-const news=[['v59 Gods Stand Alone',[
+const news=[['v60 No Waiting',[
+ 'No more pause when you go into the sewer for the first time. The whole city is made ready in small pieces from the moment the game opens, while you are in the menu.',
+ 'The streets, the roofs, the rooms and the skins are prepared the same way. The picture itself did not change.']],
+['v59 Gods Stand Alone',[
  'Relics help you on the way up, not at the top: while you are a god, no relic works, not even Second Wind. So nobody needs one for the leaderboards.',
  'A legendary relic burns up when you become a god. If you are mortal again after that, you wear your normal relic.']],
 ['v58 Relics',[
