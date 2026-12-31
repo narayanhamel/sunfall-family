@@ -85,7 +85,7 @@ setInterval(()=>{ping.hidden=!pingOn()||!playing;if(ping.hidden)return;const n=N
 // ---------------------------------------------------------------- a copy of your progress, as a file or as text
 const KEEP=['sunfall.legacy.1','sunfall.items.1','sunfall.runes.1','sunfall.school.1','sunfall.controls.1','sunfall.crown.1','sunfall.deeds.1','sunfall.tree.1','sunfall.shop.1','sunfall.paths.1','sunfall.relics.1'];
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
-function backup(){const o={v:1,at:Date.now(),name:$('name').value,k:{}};for(const k of KEEP){const v=localStorage.getItem(k);if(v!=null)o.k[k]=v}return 'SUNFALL1.'+b64(fflate.deflateSync(new TextEncoder().encode(JSON.stringify(o)),{level:9}))}
+function backup(){const o={v:1,at:Date.now(),name:$('name').value,k:{}};for(const k of KEEP){const v=localStorage.getItem(k);if(v!=null)o.k[k]=v}if(own.length)o.log={id:id6,...about(),l:own.slice(-300)};return 'SUNFALL1.'+b64(fflate.deflateSync(new TextEncoder().encode(JSON.stringify(o)),{level:9}))}
 function putBack(text){
  const m=/SUNFALL1\.([A-Za-z0-9+/=\s]+)/.exec(String(text||''));if(!m)throw Error('This is not a Sunfall backup');
  const o=JSON.parse(new TextDecoder().decode(fflate.inflateSync(un64(m[1].replace(/\s/g,'')))));if(o?.v!==1||!o.k)throw Error('This is not a Sunfall backup');
@@ -101,17 +101,28 @@ function saveFile(){
 }
 function loadFile(){const i=el('input');i.type='file';i.accept='.txt,text/plain';i.onchange=async()=>{try{putBack(await i.files[0].text());tell('Your progress is back',1200);setTimeout(()=>location.reload(),900)}catch(e){tell(e.message||'That did not work',3500)}};i.click()}
 // Buttons for the settings page.
-const settings=repaint=>[go('Save a copy of my progress',saveFile),go('Put a copy back',loadFile),go('Show ping: '+(pingOn()?'on':'off'),()=>{set('ping',pingOn()?'off':'on');repaint()}),...(window.QUALITY?[go('Picture: '+QUALITY.mode+(QUALITY.mode==='auto'?' ('+QUALITY.level+')':''),()=>{const l=['auto','high','medium','low'];QUALITY.set(l[(l.indexOf(QUALITY.mode)+1)%4]);repaint()})]:[]),...(own.length||reports.size?[go('Test report ('+Math.max(1,reports.size)+(reports.size>1?' phones)':' phone)'),()=>{const x=reportText(),n='Sunfall test report.txt',f=new File([x],n,{type:'text/plain'});if(navigator.canShare?.({files:[f]})){navigator.share({files:[f],title:'Sunfall test report'}).catch(()=>{});return}const a=el('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);tell('Saved as a file')})]:[])];
+const settings=repaint=>[go('Save a copy of my progress',saveFile),go('Put a copy back',loadFile),go('Show ping: '+(pingOn()?'on':'off'),()=>{set('ping',pingOn()?'off':'on');repaint()}),...(window.QUALITY?[go('Picture: '+QUALITY.mode+(QUALITY.mode==='auto'?' ('+QUALITY.level+')':''),()=>{const l=['auto','high','medium','low'];QUALITY.set(l[(l.indexOf(QUALITY.mode)+1)%4]);repaint()})]:[]),...(own.length||reports.size?[go('Collect reports here: '+(collects()?'on':'off'),()=>{set('collect',collects()?'off':'on');repaint()}),go('Test report ('+Math.max(1,reports.size)+(reports.size>1?' phones)':' phone)'),()=>{const x=reportText(),n='Sunfall test report.txt',f=new File([x],n,{type:'text/plain'});if(navigator.canShare?.({files:[f]})){navigator.share({files:[f],title:'Sunfall test report'}).catch(()=>{});return}const a=el('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);tell('Saved as a file')})]:[])];
 
 // ---------------------------------------------------------------- how well it ran on every phone: only technical numbers
 // Every phone keeps its own numbers of the evening and tells them to the host. When the host changes, everybody tells the new one everything again,
 // so whoever hosts has the story of all phones. Nothing goes to the internet: it leaves the phone only when somebody copies the report.
-const TODAY=12*3600e3,read=(k,d)=>{try{return JSON.parse(localStorage.getItem(KEY+k))||d}catch{return d}},put2=(k,v)=>{try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch{}};
+const TODAY=5*86400e3,read=(k,d)=>{try{return JSON.parse(localStorage.getItem(KEY+k))||d}catch{return d}},put2=(k,v)=>{try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch{}};
 let own=read('own',[]).filter(q=>Date.now()-q.t<TODAY),moves=0;const id6=soul.slice(0,6),reports=new Map(read('reports',[]).filter(([,o])=>Date.now()-(o.last||0)<TODAY));
 const about=()=>({name:$('name').value.trim().slice(0,14),ua:navigator.userAgent.slice(0,160),px:[innerWidth,innerHeight,devicePixelRatio],mem:navigator.deviceMemory,cores:navigator.hardwareConcurrency,gpu:window.QUALITY?.info?.().gpu,v:PATHS.VERSION});
-function learn(k,me,l){const o=reports.get(k)||{l:[]};Object.assign(o,me);const have=new Set(o.l.map(q=>q.t));for(const q of l||[])if(q&&Number.isFinite(q.t)&&!have.has(q.t))o.l.push(q);o.l.sort((a,b)=>a.t-b.t);if(o.l.length>900)o.l.splice(0,o.l.length-900);o.last=Date.now();reports.set(k,o)}
+function learn(k,me,l){const o=reports.get(k)||{l:[]};Object.assign(o,me);const have=new Set(o.l.map(q=>q.t));for(const q of l||[])if(q&&Number.isFinite(q.t)&&!have.has(q.t))o.l.push(q);o.l.sort((a,b)=>a.t-b.t);if(o.l.length>600)o.l.splice(0,o.l.length-600);o.last=Date.now();reports.set(k,o)}
 NET.onReport?.(m=>{const d=m.data;if(!d||typeof d.id!=='string'||d.id.length>8)return;learn(d.id,d.me&&typeof d.me==='object'?d.me:{},Array.isArray(d.l)?d.l.slice(0,20):[])});
-setInterval(()=>{if(NET.hosting&&reports.size)put2('reports',[...reports])},20000);
+// The phone that started the city collects everything by itself, all evening, also when somebody else is the host by then.
+const collects=()=>{const v=get('collect');return v?v==='on':get('mine')===code};let round=0;
+NET.onGather?.(d=>{learn(id6,about(),own);const have=d?.have||{},from=Math.max(0,d?.from|0);let left=70,more=false;const out=[];for(const [id,o] of reports){const [n,last]=Array.isArray(have[id])?have[id]:[0,0];let l=o.l.filter(q=>q.t>last);if(!l.length&&o.l.length>n)l=o.l.slice(from%o.l.length);if(l.length>left)more=true;l=l.slice(0,left);left-=l.length;if(l.length){const {l:all,last:x,...me}=o;out.push([id,me,l])}}return {out,more}});
+async function collect(){
+ if(!collects()||NET.hosting||!good||!code)return;
+ for(let i=0;i<12;i++){learn(id6,about(),own);const have={};for(const [id,o] of reports)have[id]=[o.l.length,o.l.at(-1)?.t||0];
+  let a;try{const r=await NET.fetch('/reports',{method:'POST',body:JSON.stringify({have,from:round})});if(!r.ok)return;a=await r.json()}catch{return}
+  round=(round+70)%700;for(const [id,me,l] of Array.isArray(a?.out)?a.out.slice(0,40):[])if(typeof id==='string'&&id.length<9)learn(id,me&&typeof me==='object'?me:{},Array.isArray(l)?l:[]);if(!a?.more)break}
+ put2('reports',[...reports])
+}
+setInterval(collect,25000);
+setInterval(()=>{if(NET.hosting&&reports.size)put2('reports',[...reports])},15000);
 const tellHost=(l,me)=>{try{NET.fetch('/report',{method:'POST',body:JSON.stringify({id:id6,me,l})}).catch(()=>{})}catch{}};
 // The whole evening again, a little at a time.
 function tellAll(){tellHost([],about());own.forEach((_,i)=>{if(i%6===0)setTimeout(()=>tellHost(own.slice(i,i+6)),400+i*60)})}
@@ -122,7 +133,7 @@ let told=false;setInterval(()=>{
  let oops=0;try{oops=JSON.parse(localStorage.getItem('sunfall.oops')||'[]').slice(0,2).map(o=>String(o.text).slice(0,160))}catch{}
  // f: time between pictures (middle, 90%, 99%, longest), slow: share of pictures later than 24 ms, w: our own work per picture, vs: beat of the screen
  const o={t:Date.now(),f:[at(w,.5),at(w,.9),at(w,.99),at(w,1)],slow:+(w.filter(x=>x>24).length/w.length).toFixed(3),w:[at(k,.5),at(k,.9),at(k,1)],vs:+vsync.toFixed(1),q:q?[q.mode,q.level,q.step,q.why]:0,ping:Math.round(n.ping||0),loss:+(n.loss||0).toFixed(3),jit:Math.round((n.jitter||0)*1000),host:NET.hosting?1:0,moves,n:s.players.filter(a=>a.hp>0&&a.z===p.z&&C.D(a,p)<14).length,z:p.z,god:p.ascended?1:0};if(oops&&oops.length)o.oops=oops;
- own.push(o);if(own.length>900)own.shift();put2('own',own);if(told)tellHost([o]);else tellAll();told=true
+ own.push(o);if(own.length>600)own.shift();put2('own',own);if(told)tellHost([o]);else tellAll();told=true
 },30000);
 function reportText(){learn(id6,about(),own);return JSON.stringify({sunfall:'test report 2',at:new Date().toISOString(),phones:[...reports].map(([id,o])=>({id,...o}))})}
 // ---------------------------------------------------------------- go

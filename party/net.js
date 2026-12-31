@@ -8,7 +8,7 @@ const NET=(()=>{
  const SILENT=3200,CLOSED=350,ALONE=7500,FRESH=1500,LIVE=2500,WAIT=12000,DOORS=3;
  const stats={ping:null,jitter:0,packets:0,bytes:0,whole:0,skipped:0,faults:0,loss:0,fast:false,path:'',delay:.1,backup:0,backupAge:null,moves:0,term:0};
  const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>(v%36).toString(36)).join('');
- let code='',me='',secret=rnd(12),peer=null,sock=null,status='',watch=()=>{},moved=()=>{},reported=()=>{},nick='',trace=()=>{};
+ let code='',me='',secret=rnd(12),peer=null,sock=null,status='',watch=()=>{},moved=()=>{},reported=()=>{},gather=()=>({}),nick='',trace=()=>{};
  let city={term:0,host:null,name:''},heard=0,closedAt=0,byeTo=null,hosting=false,engine=null,worker=null,warm=null,own=false,settings={bots:14,mode:'Mixed'};
  let roster=[],players=[],backup=null,news={people:[],work:0,faults:0},phase='ok',checking=0,sleepy=0,grace=0,wanted=false,started=false;
  const wires=new Set(),byKey=new Map(),dialing=new Map(),absent=new Map(),gone=new Map(),lostOnes=new Map(),waiters=new Set();
@@ -174,7 +174,7 @@ const NET=(()=>{
    if(k==='i'){if(w.key)engine({k:'in',key:w.key,r:JSON.parse(body)});else if(!(now()-w.asked<400)){w.asked=now();w.say('n')}}
    else if(k==='t'){const v=Number(body);if(v>=0&&v<5000&&w.key)engine({k:'rtt',key:w.key,ms:v})}
    else if(k==='o'){const v=JSON.parse(body);if(typeof v.key!=='string'||v.key.length>64)return;const old=byKey.get(v.key);if(old&&old!==w)old.key=null;w.key=v.key;w.ready=false;byKey.set(v.key,w);engine({k:'open',key:v.key,tag:v.tag,hero:v.hero})}
-   else if(k==='j'){const q=JSON.parse(body);if(q.path==='/leave'&&w.key&&q.data?.token!==w.key)return;inquire(q.path,q.data).then(r=>w.say('a'+JSON.stringify({id:q.id,...r})))}
+   else if(k==='j'){const q=JSON.parse(body);if(q.path==='/leave'&&w.key&&q.data?.token!==w.key)return;if(q.path==='/reports'){let json={};try{json=gather(q.data)||{}}catch(e){console.error(e)}w.say('a'+JSON.stringify({id:q.id,status:200,json}));return}inquire(q.path,q.data).then(r=>w.say('a'+JSON.stringify({id:q.id,...r})))}
    else if(k==='z'&&body.length<=4096){w.notes=(w.notes||[]).filter(t=>now()-t<10000);if(w.notes.length<30){w.notes.push(now());report(w.key,news.people.find(a=>a.key===w.key)?.name||w.info?.name||'',body)}}
   }
   else if(w.id===city.host){
@@ -319,6 +319,8 @@ const NET=(()=>{
   if(path==='/mode')return reply({status:200,json:{party:null}});
   if(path==='/report'){const text=JSON.stringify(data??null);if(text.length>4096)return reply({status:413,text:'Too long'});if(hosting)report(sock?.key||null,nick,text);else{const w=live(city.host);if(!w||!w.room()||!w.say('z'+text))return reply({status:503,text:'Not sent'})}return reply({status:200,json:{ok:true}})}
   if(path==='/leave'){mine=null;const q={id:++rpc,path,data,yes(){}};if(sock?.key===data?.token)sock.readyState=3;send(q);return reply({status:200,text:'ok',json:{ok:true}})}
+  // The numbers of the evening for the phone that collects them: only from a host who is there now, no waiting for another one.
+  if(path==='/reports'){if(hosting||!live(city.host))return reply({status:503,text:''});return reply(await new Promise((yes,no)=>{const q={id:++rpc,path,data,yes};q.at=now();q.limit=setTimeout(()=>{pend.delete(q.id);no(Error('timeout'))},8000);pend.set(q.id,q);send(q)}))}
   if(path!=='/join'&&path!=='/again')return reply({status:404,text:''});
   if(data?.name){nick=String(data.name).slice(0,14);if(hosting)city.name=nick;greetAll()}
   if(path==='/join'&&data)data.rid??=rnd(10);
@@ -380,7 +382,7 @@ const NET=(()=>{
  // Straight from phone to phone, or by way of a relay on the internet?
  setInterval(async()=>{try{const pc=live(city.host)?.conn.peerConnection;if(!pc)return;const all=await pc.getStats(),by=new Map();let pair;all.forEach(v=>{by.set(v.id,v);if(v.type==='candidate-pair'&&v.nominated&&v.state==='succeeded')pair=v});if(pair)stats.path=[pair.localCandidateId,pair.remoteCandidateId].some(i=>by.get(i)?.candidateType==='relay')?'relay':'direct'}catch{}},4000);
  const change=(k,v)=>{if(!hosting)return false;settings={...settings,[k]:v};engine({k,v});publish(true);return true};
- const api={stats,host,join,fetch,socket,handOver:id=>handOver(id),watch:f=>{watch=f;f(status,/^(Connected|City open)$/.test(status))},status:()=>status,onMove:f=>{moved=f},onReport:f=>{reported=f},setName:n=>{nick=String(n||'').slice(0,14);if(hosting)city.name=nick||'Host';greetAll();publish(true)},
+ const api={stats,host,join,fetch,socket,handOver:id=>handOver(id),watch:f=>{watch=f;f(status,/^(Connected|City open)$/.test(status))},status:()=>status,onMove:f=>{moved=f},onReport:f=>{reported=f},onGather:f=>{gather=f},setName:n=>{nick=String(n||'').slice(0,14);if(hosting)city.name=nick||'Host';greetAll();publish(true)},
   people:()=>players,news:()=>({...news,people:hosting?news.people:players}),setBots:v=>change('bots',Number(v)),setMode:v=>change('mode',v),settings:()=>({...settings}),away:()=>!hosting&&(phase!=='ok'||!hostSeen),
   stage,roster:()=>[...(city.host?[{id:city.host,name:city.name,host:true,me:hosting,next:false}]:[]),...roster.filter(q=>q.id!==city.host).map((q,i)=>({...q,host:false,me:q.id===me,next:i<2}))],
   get role(){const i=roster.findIndex(q=>q.id===me);return hosting?'host':i>=0&&i<3&&backup?'spare':'guest'},get hosting(){return hosting},get code(){return code},get own(){return own},get city(){return {...city}},get id(){return me},
