@@ -1555,7 +1555,7 @@ function oops(error,where){
  console.error('SUNFALL went on after a mistake in',where,error);
  try{let all=[];try{all=JSON.parse(localStorage.getItem('sunfall.oops')||'[]')}catch{}all=[{at:Date.now(),v:typeof PATHS!=='undefined'?PATHS.VERSION:'',mode,text},...all].slice(0,8);localStorage.setItem('sunfall.oops',JSON.stringify(all));if(typeof SAVES!=='undefined')SAVES.note?.('oops',all)}catch{}
 }
-function frame(t){try{turn(t)}catch(error){oops(error,'frame');requestAnimationFrame(frame)}}
+function frame(t){const from=performance.now(),had=drawn;try{turn(t);if(playing&&drawn!==had)window.PARTY_WORK?.push(performance.now()-from)}catch(error){oops(error,'frame');requestAnimationFrame(frame)}}
 function turn(t){
  // Fast screens: exactly every second picture. An even rhythm matters more to the eye than the number.
  const step=t-beat;beat=t;if(step>3&&step<40)vsync+=(step-vsync)*.08;

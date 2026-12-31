@@ -22,7 +22,7 @@ function sums(){const a=new Float64Array(512);let q=1,best=1e9;const run=n=>{for
 if(S.gpu===undefined)S.gpu=chip();S.ms=+Math.min(S.ms||1e9,sums()).toFixed(2);
 // Small chips of 2016 to 2020 in cheap phones; the first list is the slowest.
 const tiny=/Mali-(4|T|G31|G51)|Adreno[^\d]*(3|4|50)\d|PowerVR Rogue G(E|X)|PowerVR SGX|VideoCore/i.test(S.gpu),small=tiny||/Mali-G(52|57|68)\b|Adreno[^\d]*(5[1-3]\d|6[01]\d)|PowerVR/i.test(S.gpu),soft=/none|SwiftShader|llvmpipe/i.test(S.gpu);
-function guess(){if(apple)return S.ms>6?2:0;if(!('ontouchstart' in window))return soft?2:0;if(mem&&mem<=2||tiny&&(!mem||mem<=4))return 4;if(small||soft||mem&&mem<=4||cores&&cores<=4||S.ms>4.5)return 2;return mem&&mem<8?1:0}
+function guess(){if(apple)return S.ms>6?2:0;if(!('ontouchstart' in window))return soft?2:0;if(mem&&mem<=2||tiny&&(!mem||mem<=4))return 4;if(small||soft||mem&&mem<=4||cores&&cores<=4||S.ms>4.5)return 2;return mem&&mem<8||innerWidth*innerHeight*(devicePixelRatio||1)**2>3.6e6?1:0}
 let step=0;const range=()=>RANGE[S.mode],fit=i=>Math.max(range()[0],Math.min(range()[1],i));
 if(S.step==null)S.step=guess();step=fit(S.step);
 // ---------------------------------------------------------------- the watch
@@ -40,12 +40,13 @@ function watch(t){requestAnimationFrame(watch);
  if(t-look<1000)return;look=t;let m=0;for(let i=1;i<=n;i++){const j=(at-i+N)%N;if(t-stamp[j]>3000)break;copy[m++]=ring[j]}
  if(m<(t-stamp[(at-m+N)%N]>2300?8:40))return;const q=copy.subarray(0,m).sort(),mid=q[m>>1];p90=q[Math.min(m-1,Math.floor(m*.9))];let sum=0;for(let i=0;i<m;i++)sum+=q[i];shownFps=1000*m/sum;
  if(S.mode==='high')return;const cap=STEPS[step].q.cap,locked=idle>29; // a phone that saves its battery shows 30 pictures a second whatever we do
- const slow=cap||locked?46:28;
+ // On a screen of 120 the game shows every second picture, so 60. One that comes late then takes 25 ms, not 33: that already stutters.
+ const slow=cap||locked?46:idle<9.6?21:28;
  if(p90>slow){good=0;late++;if(step<range()[1]&&(late>1||mid>40)){
    // Went up not long ago and it does not hold: not again today.
    if(up&&t-up<45000){S.no[step]=Date.now();up=0}
    go(step+(mid>45&&step<4?2:1),'late '+Math.round(p90))}return}
- late=0;if(p90<=(cap||locked?37:Math.max(20,idle*1.35))){good++;if(good>=(cap?40:25)&&step>range()[0]&&!barred(step-1)){up=t;go(step-1,'room')}}else good=Math.max(0,good-3)}
+ late=0;if(p90<=(cap||locked?37:idle<9.6?18.5:Math.max(20,idle*1.35))){good++;if(good>=(cap?40:25)&&step>range()[0]&&!barred(step-1)){up=t;go(step-1,'room')}}else good=Math.max(0,good-3)}
 let up=0;requestAnimationFrame(watch);
 document.addEventListener('visibilitychange',()=>clear(2000));
 // ---------------------------------------------------------------- how strong is this device, 0 to 100 (who is fit to run the city for the others)

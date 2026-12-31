@@ -101,15 +101,30 @@ function saveFile(){
 }
 function loadFile(){const i=el('input');i.type='file';i.accept='.txt,text/plain';i.onchange=async()=>{try{putBack(await i.files[0].text());tell('Your progress is back',1200);setTimeout(()=>location.reload(),900)}catch(e){tell(e.message||'That did not work',3500)}};i.click()}
 // Buttons for the settings page.
-const settings=repaint=>[go('Save a copy of my progress',saveFile),go('Put a copy back',loadFile),go('Show ping: '+(pingOn()?'on':'off'),()=>{set('ping',pingOn()?'off':'on');repaint()}),...(window.QUALITY?[go('Picture: '+QUALITY.mode+(QUALITY.mode==='auto'?' ('+QUALITY.level+')':''),()=>{const l=['auto','high','medium','low'];QUALITY.set(l[(l.indexOf(QUALITY.mode)+1)%4]);repaint()})]:[]),...(NET.hosting&&reports.size?[go('Copy the test report',async()=>{const t=reportText();try{await navigator.clipboard.writeText(t);tell('Copied: paste it in the chat with Claude')}catch{const f=new File([t],'Sunfall test report.txt',{type:'text/plain'}),a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}})]:[])];
+const settings=repaint=>[go('Save a copy of my progress',saveFile),go('Put a copy back',loadFile),go('Show ping: '+(pingOn()?'on':'off'),()=>{set('ping',pingOn()?'off':'on');repaint()}),...(window.QUALITY?[go('Picture: '+QUALITY.mode+(QUALITY.mode==='auto'?' ('+QUALITY.level+')':''),()=>{const l=['auto','high','medium','low'];QUALITY.set(l[(l.indexOf(QUALITY.mode)+1)%4]);repaint()})]:[]),...(own.length||reports.size?[go('Test report ('+Math.max(1,reports.size)+(reports.size>1?' phones)':' phone)'),()=>{const x=reportText(),n='Sunfall test report.txt',f=new File([x],n,{type:'text/plain'});if(navigator.canShare?.({files:[f]})){navigator.share({files:[f],title:'Sunfall test report'}).catch(()=>{});return}const a=el('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);tell('Saved as a file')})]:[])];
 
-// ---------------------------------------------------------------- how well it ran on every phone: only technical numbers, kept on the host
-const reports=new Map(),waits=[];let seenAt=0;(function look(){requestAnimationFrame(look);if(playing&&drawnAt!==seenAt){if(seenAt&&drawnAt-seenAt<2000)waits.push(drawnAt-seenAt);seenAt=drawnAt;if(waits.length>1800)waits.splice(0,600)}})();
-NET.onReport?.(m=>{const l=reports.get(m.data?.soul)||[];l.push({t:new Date().toTimeString().slice(0,5),name:m.name,...m.data});if(l.length>240)l.shift();reports.set(m.data?.soul,l);try{localStorage.setItem(KEY+'report',JSON.stringify([...reports]).slice(-900000))}catch{}});
-const reportText=()=>JSON.stringify({at:new Date().toISOString(),v:PATHS.VERSION,phones:[...reports].map(([,l])=>l)});
-setInterval(()=>{if(!playing||waits.length<60)return;const w=waits.splice(0).sort((a,b)=>a-b),at=q=>Math.round(w[Math.floor((w.length-1)*q)]),n=NET.stats;let oops=[];try{oops=JSON.parse(localStorage.getItem('sunfall.oops')||'[]').slice(0,2).map(o=>String(o.text).slice(0,160))}catch{}
- try{NET.fetch('/report',{method:'POST',body:JSON.stringify({soul:soul.slice(0,6),ua:navigator.userAgent.slice(0,140),px:[innerWidth,innerHeight,devicePixelRatio],mem:navigator.deviceMemory,cores:navigator.hardwareConcurrency,host:NET.hosting,q:window.QUALITY?[QUALITY.mode,QUALITY.level]:null,frame:[at(.5),at(.9),at(.99)],ping:Math.round(n.ping||0),loss:+(n.loss||0).toFixed(3),path:n.path,n:s.players.length,oops})}).catch(()=>{})}catch{}},30000);
-
+// ---------------------------------------------------------------- how well it ran on every phone: only technical numbers
+// Every phone keeps its own numbers of the evening and tells them to the host. When the host changes, everybody tells the new one everything again,
+// so whoever hosts has the story of all phones. Nothing goes to the internet: it leaves the phone only when somebody copies the report.
+const TODAY=12*3600e3,read=(k,d)=>{try{return JSON.parse(localStorage.getItem(KEY+k))||d}catch{return d}},put2=(k,v)=>{try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch{}};
+let own=read('own',[]).filter(q=>Date.now()-q.t<TODAY),moves=0;const id6=soul.slice(0,6),reports=new Map(read('reports',[]).filter(([,o])=>Date.now()-(o.last||0)<TODAY));
+const about=()=>({name:$('name').value.trim().slice(0,14),ua:navigator.userAgent.slice(0,160),px:[innerWidth,innerHeight,devicePixelRatio],mem:navigator.deviceMemory,cores:navigator.hardwareConcurrency,gpu:window.QUALITY?.info?.().gpu,v:PATHS.VERSION});
+function learn(k,me,l){const o=reports.get(k)||{l:[]};Object.assign(o,me);const have=new Set(o.l.map(q=>q.t));for(const q of l||[])if(q&&Number.isFinite(q.t)&&!have.has(q.t))o.l.push(q);o.l.sort((a,b)=>a.t-b.t);if(o.l.length>900)o.l.splice(0,o.l.length-900);o.last=Date.now();reports.set(k,o)}
+NET.onReport?.(m=>{const d=m.data;if(!d||typeof d.id!=='string'||d.id.length>8)return;learn(d.id,d.me&&typeof d.me==='object'?d.me:{},Array.isArray(d.l)?d.l.slice(0,20):[])});
+setInterval(()=>{if(NET.hosting&&reports.size)put2('reports',[...reports])},20000);
+const tellHost=(l,me)=>{try{NET.fetch('/report',{method:'POST',body:JSON.stringify({id:id6,me,l})}).catch(()=>{})}catch{}};
+// The whole evening again, a little at a time.
+function tellAll(){tellHost([],about());own.forEach((_,i)=>{if(i%6===0)setTimeout(()=>tellHost(own.slice(i,i+6)),400+i*60)})}
+NET.onMove?.(m=>{if(m.phase==='back'){moves++;setTimeout(tellAll,1500)}});
+const waits=[],works=window.PARTY_WORK=[];let seenAt=0;(function look(){requestAnimationFrame(look);if(!playing||document.hidden){seenAt=0;return}if(drawnAt!==seenAt){if(seenAt&&drawnAt-seenAt<2000)waits.push(drawnAt-seenAt);seenAt=drawnAt;if(waits.length>4000)waits.splice(0,1000)}if(works.length>4000)works.splice(0,1000)})();
+let told=false;setInterval(()=>{
+ if(!playing||waits.length<60){return}const w=waits.splice(0).sort((a,b)=>a-b),k=works.splice(0).sort((a,b)=>a-b),at=(l,q)=>l.length?+l[Math.floor((l.length-1)*q)].toFixed(1):0,n=NET.stats,q=window.QUALITY;
+ let oops=0;try{oops=JSON.parse(localStorage.getItem('sunfall.oops')||'[]').slice(0,2).map(o=>String(o.text).slice(0,160))}catch{}
+ // f: time between pictures (middle, 90%, 99%, longest), slow: share of pictures later than 24 ms, w: our own work per picture, vs: beat of the screen
+ const o={t:Date.now(),f:[at(w,.5),at(w,.9),at(w,.99),at(w,1)],slow:+(w.filter(x=>x>24).length/w.length).toFixed(3),w:[at(k,.5),at(k,.9),at(k,1)],vs:+vsync.toFixed(1),q:q?[q.mode,q.level,q.step,q.why]:0,ping:Math.round(n.ping||0),loss:+(n.loss||0).toFixed(3),jit:Math.round((n.jitter||0)*1000),host:NET.hosting?1:0,moves,n:s.players.filter(a=>a.hp>0&&a.z===p.z&&C.D(a,p)<14).length,z:p.z,god:p.ascended?1:0};if(oops&&oops.length)o.oops=oops;
+ own.push(o);if(own.length>900)own.shift();put2('own',own);if(told)tellHost([o]);else tellAll();told=true
+},30000);
+function reportText(){learn(id6,about(),own);return JSON.stringify({sunfall:'test report 2',at:new Date().toISOString(),phones:[...reports].map(([id,o])=>({id,...o}))})}
 // ---------------------------------------------------------------- go
 $('name').value=get('name')||'';$('name').addEventListener('change',()=>{set('name',$('name').value.trim());NET.setName?.($('name').value.trim())});$('name').addEventListener('input',()=>set('name',$('name').value.trim()));
 let asked=false;

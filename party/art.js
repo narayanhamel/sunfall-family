@@ -932,9 +932,9 @@ function vxCollect(s,p,visible){
  vxLastTime=t;vxLife=life;vxLastMode=mode;
  // Existing s.fx can be recreated by LAN interpolation. A stable event key
  // avoids restarting a visual every snapshot. Expire and cap the local tail.
- for(const [key,f] of vxEvents)if(t>=f.end-f.life+vxDuration(f)||f.z!==p.z)vxEvents.delete(key);
+ for(const [key,f] of vxEvents)if(t>=f.end-f.life+vxDuration(f)||f.z!==p.z&&!aloft(f,p))vxEvents.delete(key);
  for(const f of s.fx){
-  if(f.z!==p.z||!Number.isFinite(f.end)||!Number.isFinite(f.life)||f.life<=0||!visible((f.x-f.z)*S,(f.y-f.z)*S,Math.max(95,f.r*S+50)))continue;
+  if(f.z!==p.z&&!aloft(f,p)||!Number.isFinite(f.end)||!Number.isFinite(f.life)||f.life<=0||!visible((f.x-f.z)*S,(f.y-f.z)*S,Math.max(95,f.r*S+50)))continue;
   const key=[f.type,f.effect,f.text,f.color,f.x.toFixed(5),f.y.toFixed(5),f.z,f.end.toFixed(5),f.r,f.angle,f.full,f.inward].join('|');
   if(!vxEvents.has(key)){if(vxEvents.size>=144)vxEvents.delete(vxEvents.keys().next().value);const e={...f};if(f.type==='hit')vxTally(e,t);vxEvents.set(key,e)}
  }
@@ -2171,7 +2171,7 @@ function ownRing(from,to){
 function actor(a,t){
  const jolt=fxOn()?SFX.actor(a,t,p):0;if(jolt)g.translate(jolt,0);
  let color=C.classes[a.c].color,self=a.id===me;
- if(!self){
+ if(!self&&!farAbove){
  let mark=a.marks[me];
  if(C.allied(p,a))ring(0,0,17,'#91ff93',2);
  if(p.focus===a.id){if(p.c===0&&a.freezeImmune>t)label('Ice immune '+Math.ceil(a.freezeImmune-t)+'s',0,-93,'#bdfaff',9);asc()?.engaged(a,p,t)}
@@ -2203,7 +2203,7 @@ function actor(a,t){
  if(god&&s.wraths?.length)asc().windup(a,s,t,false);if(asc()&&a.plates?.until>t)asc().plates(a,s,t,false);if(asc()&&a.pact?.until>t)asc().pact(a,t,false);if(asc()&&a.bound?.until>t)asc().cuffs(a,t,false);
  g.save();if(a.veil>t)g.globalAlpha=.48;
  if(god){god.under(a,t);const k=god.scale(a);g.save();g.scale(k,k);lightborne(a,t);g.restore();god.over(a,t)}else lightborne(a,t);if(asc())asc().ailing(a,t);g.restore();
- if(asc()&&a.ascended&&s.wraths?.length)asc().windup(a,s,t,true);if(asc()){if(self){asc().wallTick(a,t);asc().ready(a,t)}else asc().threat(a,t)}
+ if(asc()&&a.ascended&&s.wraths?.length)asc().windup(a,s,t,true);if(asc()){if(self){asc().wallTick(a,t);asc().ready(a,t)}else if(!farAbove)asc().threat(a,t)}
  if(asc()&&a.plates?.until>t)asc().plates(a,s,t,true);if(asc()&&a.hunted>t)asc().hunted(a,t);if(asc()&&a.pact?.until>t)asc().pact(a,t,true);if(asc()&&a.bound?.until>t)asc().cuffs(a,t,true);
  const hid=(self||p.focus===a.id&&!C.allied(p,a)&&Math.hypot(a.x-p.x,a.y-p.y)<9)&&fxOn()&&SFX.covered?.(a);
  if(hid>0)SFX.later(()=>{g.save();g.globalAlpha=(self?.9:.62)*hid*(a.veil>t?.5:1);if(god){const k=god.scale(a);g.scale(k,k)}fighter(a,t);g.restore()});
@@ -2234,6 +2234,7 @@ function actor(a,t){
  }
  if(a.wind)for(let i=0;i<3;i++)spark(Math.sin(i*2+t*3)*15,-(i*12+t*21)%36,3,'#77ffbb');
  if(!fxOn()&&a.guard>t)vxWard(t,21,'guard');
+ if(farAbove)return;
  g.save();g.translate(0,-6-(god?god.lift(a):a.promotion&&!a.lit?4:0));
  const plate=(isRival(a)?'⚔ ':typeof BUILDS!=='undefined'&&!self&&a.posse!=null&&BUILDS.comrade(a)?'☀ ':'')+a.name+(s.sun?a.light>=1?'  ☀'+(self?Math.floor(a.light):LIGHT.count(a)):'':a.kills>=3&&a.godsLeft==null?'  ★'+a.kills:''),title=god?a.ascended.name||'Ascended':a.title;
  if(title&&god)label(god?String(title).toUpperCase():String(title),0,-59,god?'#ffcf62':'#e3cf9f',7.5);
@@ -2351,7 +2352,17 @@ function draw(s,p){
  try{paintFrame(s,p);if(fxOn())SFX.finish()}
  catch(error){if(!fxOn())throw error;SFX.fail(error);paintFrame(s,p)}
 }
+// v61: who stands on a roof (or on a skywalk) above you is in your line of sight, as long as that roof is drawn. You see him and what he does,
+// but not his name, health or light: for that you have to go up.
+let roofView=[],roofSpan=false,farAbove=false;
+function lookUp(p){roofView=p.z<0?[]:C.homes.filter(h=>h.n>p.z&&C.top(p,h)===h.n);roofSpan=p.z===0&&!C.span(p)}
+function aloft(o,p){
+ if(p.z<0||!(o.z>p.z))return false;
+ for(const h of roofView)if(o.z===h.n&&C.inH(o,h))return true;
+ return roofSpan&&o.z===1&&C.span(o)
+}
 function paintFrame(s,p){
+ lookUp(p);
  const w=innerWidth,h=innerHeight;
  // Keep input coordinates in CSS pixels. Limit backing-store cost on dense displays.
  const light=fxOn()&&SFX.plain,pixels=Math.min(fxOn()&&SFX.light?700000:fxOn()&&SFX.lean?1000000:1500000,lever()?.px||1e9),density=Math.max(1,Math.min(devicePixelRatio||1,2,Math.sqrt(pixels/(w*h))));
@@ -2390,8 +2401,8 @@ function paintFrame(s,p){
  if(s.party&&p.z===0)for(const [i,b] of s.party.bases.entries()){const x=b.x*S,y=b.y*S,col=i?'#ff5555':'#5599ff';ring(x,y,S,col,3);ring(x,y,S*1.35,col+'88',2);at(x,y,()=>{rect(-12,-7,24,14,'#555967');rect(-9,-5,18,10,col);label(i?'RED BASE':'BLUE BASE',0,24,col,12)})}
  if(s.party?.mode==='siege'&&p.z===0){const {gate:g,keep:k}=s.party;ring(k.x*S,k.y*S,1.5*S,'#e9c878',3);at(k.x*S,k.y*S,()=>label('KEEP',0,-20,'#e9c878',12));at(g.x*S,g.y*S,()=>{if(g.hp>0){rect(-14,-32,28,32,'#73503b');rect(-14,-38,28*g.hp/100,4,'#e9c878')}label(g.hp>0?'GATE '+g.hp+'%':'BREACHED',0,-45,'#fff',12)})}
  if(s.party?.mode==='ctf')for(const [i,f] of s.party.flags.entries())if(f.z===p.z){const x=(f.x-f.z)*S,y=(f.y-f.z)*S;at(x,y,()=>{rect(-2,-32,3,32,'#fff');rect(1,-32,20,13,i?'#ff5555':'#5599ff');label(f.carrier!=null?'FLAG CARRIER':i?'RED FLAG':'BLUE FLAG',0,-38,'#fff',10)})}
- crowd=0;for(const a of s.players)if(a.hp>0&&a.z===p.z&&visible((a.x-a.z)*S,(a.y-a.z)*S,40))crowd++;
- let t=s.time,list=[],add=(o,f,effect=false)=>{if(o.z===p.z&&visible((o.x-o.z)*S,(o.y-o.z)*S,o.beam||o.type==="beam"?Math.max(300,(o.r||0)*S+35):Math.max(85,(o.r||0)*S+40,o.type==="Meteor"?180:0)))list.push({o,f,effect})};
+ crowd=0;for(const a of s.players)if(a.hp>0&&(a.z===p.z||aloft(a,p))&&visible((a.x-a.z)*S,(a.y-a.z)*S,40))crowd++;
+ let t=s.time,list=[],add=(o,f,effect=false,high=false)=>{if((o.z===p.z||high&&aloft(o,p))&&visible((o.x-o.z)*S,(o.y-o.z)*S,o.beam||o.type==="beam"?Math.max(300,(o.r||0)*S+35):Math.max(85,(o.r||0)*S+40,o.type==="Meteor"?180:0)))list.push({o,f,effect})};
  if(p.z>=0){
  if(!light&&left<795&&right>665)for(let i=0;i<90;i++){let y=i*43%1344; if(!C.bridge(y/32))rect(688+(t*11+i*23)%93,y,5+Math.cos(i+t)*4,1,'#afffea38')}
  for(let a of C.temples)if(visible(a.x*S,a.y*S,100)){artGlow(a.x*S,a.y*S,93,'#db9247',.18);ring(a.x*S,a.y*S,59+Math.sin(t*3)*.65,'#e4c57e',1.5);label(a.x<20?'DAWN':'DUSK',a.x*S,a.y*S-84,'#edc890',10)}
@@ -2428,8 +2439,8 @@ function paintFrame(s,p){
  if(s.sun)LIGHT.paint(list,visible,t);
  if(s.war)for(const q of s.war.shrines)if(q.z===p.z&&visible((q.x-q.z)*S,(q.y-q.z)*S,120))list.push({o:{x:q.x,y:q.y-C.war.r*.8,z:q.z},effect:true,f(){g.translate(0,C.war.r*.8*S);WAR.shrine(q,t)}});
  for(let a of s.boxes)add(a,()=>crateStack(a));
- for(const o of s.fields||[])add(o,()=>{if(fx3)SFX.field(o,t);vxField(o,t);if(fx3)warnEdge(s,o,p,t)},true)
- for(let a of s.walls)add(a,()=>{if(fx3)SFX.wall(a,t);wardStone(a,t)})
+ for(const o of s.fields||[])add(o,()=>{if(fx3)SFX.field(o,t);vxField(o,t);if(fx3&&o.z===p.z)warnEdge(s,o,p,t)},true,true)
+ for(let a of s.walls)add(a,()=>{if(fx3)SFX.wall(a,t);wardStone(a,t)},false,true)
  for(const a of s.players)if(a.hp>0){
   if(a.echo)add(a.echo,()=>{
    const q=a.echo,b=C.endpoint(s,q,q.angle);
@@ -2442,24 +2453,26 @@ function paintFrame(s,p){
     vxAimLane(0,-10,(b.x-a.x)*S,(b.y-a.y)*S-10,'#ff8269',t,2.8,true)
    }
    if(a.pursuit>t)ring(0,0,20,'#ffc462',2,-1.57,-1.57+6.28*(a.pursuit-t)/3);
-   actor(a,t)
-  })
+   farAbove=a.z!==p.z;try{actor(a,t)}finally{farAbove=false}
+  },false,true)
  }
  if(asc()){
   for(const q of s.decoys||[])add(q,()=>asc().decoy(q,s,p,t));
   // chains hang between two fighters: sorted with the one nearer to the camera
-  for(const b of s.players)if(b.bound?.until>t&&b.hp>0){const o=s.players.find(o=>o.id===b.bound.id);if(o&&o.hp>0&&o.z===b.z)add({x:b.x,y:Math.max(b.y,o.y)+.01,z:b.z,beam:true,r:9},()=>asc().tether(o,b,p,t,Math.max(b.y,o.y)+.01),true)}
+  for(const b of s.players)if(b.bound?.until>t&&b.hp>0){const o=s.players.find(o=>o.id===b.bound.id);if(o&&o.hp>0&&o.z===b.z)add({x:b.x,y:Math.max(b.y,o.y)+.01,z:b.z,beam:true,r:9},()=>asc().tether(o,b,p,t,Math.max(b.y,o.y)+.01),true,true)}
  }
- for(const a of s.shots)add(a,()=>{if(fx3){SFX.shot(a,t);if(!a.pierced&&!a.spell&&a.color!==C.classes[2].color)return}vxShot(a,t);if(!fx3&&a.tier)for(let i=1;i<=a.tier;i++)vxSpark(-Math.cos(a.angle)*i*7,-12-Math.sin(a.angle)*i*7,3+a.tier-i*.6,a.tier>2?'#ffe08a':a.color||'#ffffff',t*5)},true)
+ for(const a of s.shots)add(a,()=>{if(fx3){SFX.shot(a,t);if(!a.pierced&&!a.spell&&a.color!==C.classes[2].color)return}vxShot(a,t);if(!fx3&&a.tier)for(let i=1;i<=a.tier;i++)vxSpark(-Math.cos(a.angle)*i*7,-12-Math.sin(a.angle)*i*7,3+a.tier-i*.6,a.tier>2?'#ffe08a':a.color||'#ffffff',t*5)},true,true)
  // Local, bounded visual tails survive only long enough to fade. The simulation
  // and remote snapshot are read-only; no delayed damage or extra projectile.
  for(const f of vxCollect(s,p,visible))if(!failedEffects.has(f))add(f,()=>{
+  // Up there you see the spells and the blows, not the numbers.
+  if(f.z!==p.z){if(fx3){SFX.event(f,s,p);if(f.effect==='Hook')vxRender(f,t)}else if(f.type!=='hit'&&!f.text)vxRender(f,t);return}
   if(!fx3){vxRender(f,t);asc()?.grow(f,t);asc()?.badge(f,s,p,t);return}
   SFX.event(f,s,p);if(f.type==='hit')vxNumber(f,t-(f.end-f.life));
   else if(f.type==='progress'&&f.text&&t<f.end){SFX.anchor(f);label(f.text,0,-62-(1-(f.end-t)/f.life)*16,f.color,13)}
   else if(f.effect==='Hook')vxRender(f,t);
   asc()?.badge(f,s,p,t)
- },true)
+ },true,true)
  list.sort((a,b)=>a.o.y-b.o.y);
  const paint=({o,f,effect})=>{
   g.save();if(fx3)SFX.anchor(o);
