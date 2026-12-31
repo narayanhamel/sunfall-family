@@ -10,10 +10,10 @@ let soul=get('soul');if(!/^[A-Z0-9]{16}$/.test(soul||''))set('soul',soul=random(
 try{navigator.storage?.persist?.().catch(()=>{})}catch{}
 const css=el('style');css.textContent=`
 #paths,#kit,#pathPreview,#district,#side,#pack,#kitBar,#vaultBar,#packInfo,#history,#againNow,#hostAdmin{display:none!important}
-#gateP,#inviteP{position:fixed;inset:0;z-index:70;display:grid;place-items:center;overflow:auto;box-sizing:border-box;padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));color:#eef3ee;background:#07121bf5;font:500 15px/1.4 system-ui;touch-action:pan-y}:is(#gateP,#inviteP)[hidden]{display:none}:is(#gateP,#inviteP) *{touch-action:pan-y}
+#gateP,#inviteP,#nameP{position:fixed;inset:0;z-index:70;display:grid;place-items:center;overflow:auto;box-sizing:border-box;padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));color:#eef3ee;background:#07121bf5;font:500 15px/1.4 system-ui;touch-action:pan-y}:is(#gateP,#inviteP,#nameP)[hidden]{display:none}:is(#gateP,#inviteP,#nameP) *{touch-action:pan-y}
 #gateP{background:linear-gradient(#07121bb8,#07121bf2),url(horizons.webp) 50% 40%/cover}#gateP>div{width:min(430px,100%);text-align:center}#gateP h1{font-size:clamp(34px,11vw,58px);margin:0 0 6px}#gateP p{margin:8px 0;color:#d9e0dd}
-:is(#gateP,#inviteP) button{min-height:46px;padding:8px 16px;border:1px solid #bb955f88;border-radius:8px;background:#132430;color:#f4ead2;font:600 15px system-ui;letter-spacing:0;text-transform:none}:is(#gateP,#inviteP) button.big{display:block;width:100%;min-height:58px;margin:12px 0;border-color:#ffe9b0;background:linear-gradient(#ffe3a0,#d89f49);color:#231503;font:700 19px Georgia,serif}:is(#gateP,#inviteP) button:disabled{opacity:.6}
-#gateP form{display:flex;gap:8px;justify-content:center}#gateP input{width:8.5em;min-height:46px;box-sizing:border-box;text-align:center;font:700 20px system-ui;letter-spacing:3px;text-transform:uppercase;color:#fff;background:#0b1720;border:1px solid #bb955f88;border-radius:8px}
+:is(#gateP,#inviteP,#nameP) button{min-height:46px;padding:8px 16px;border:1px solid #bb955f88;border-radius:8px;background:#132430;color:#f4ead2;font:600 15px system-ui;letter-spacing:0;text-transform:none}:is(#gateP,#inviteP,#nameP) button.big{display:block;width:100%;min-height:58px;margin:12px 0;border-color:#ffe9b0;background:linear-gradient(#ffe3a0,#d89f49);color:#231503;font:700 19px Georgia,serif}:is(#gateP,#inviteP,#nameP) button:disabled{opacity:.6}
+#nameP{z-index:72;background:linear-gradient(#07121bd0,#07121bf7),url(horizons.webp) 50% 40%/cover}#nameP>div{width:min(360px,100%);text-align:center}#nameP h1{font-size:clamp(26px,8vh,46px);margin:0}#nameP p{margin:6px 0;color:#d9e0dd}#nameP .ask{font:400 21px Georgia,serif;color:#ffe08f}#nameP input{width:100%;min-height:52px;box-sizing:border-box;text-align:center;font:700 21px system-ui;color:#fff;background:#0b1720;border:1px solid #bb955f88;border-radius:8px}#nameP button.big{margin:9px 0}#gateP form{display:flex;gap:8px;justify-content:center}#gateP input{width:8.5em;min-height:46px;box-sizing:border-box;text-align:center;font:700 20px system-ui;letter-spacing:3px;text-transform:uppercase;color:#fff;background:#0b1720;border:1px solid #bb955f88;border-radius:8px}
 #inviteP>div{display:grid;grid-template-columns:minmax(150px,290px) minmax(220px,380px);gap:14px 26px;align-items:start;width:min(700px,100%)}#inviteP h2{margin:0;font:400 24px Georgia,serif;color:#ffe08f}#qrP{padding:10px;background:#fff;border-radius:10px;box-sizing:border-box;width:100%;max-width:min(290px,72vh);aspect-ratio:1}#qrP svg{display:block;width:100%;height:100%}#inviteP .code{font:700 26px/1.1 system-ui;letter-spacing:6px;color:#ffe08f}#inviteP p{margin:4px 0;font-size:13.5px;color:#cfd8d6}#inviteP .row2{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}#inviteP label{display:grid;gap:3px;font-size:12.5px;color:#cfd8d6}#inviteP select{min-height:42px;padding:4px 8px;font:600 15px system-ui;color:#fff;background:#132430;border:1px solid #bb955f88;border-radius:8px}
 #whoP{display:grid;gap:3px;margin:6px 0;max-height:34vh;overflow:auto}#whoP div{display:flex;justify-content:space-between;gap:10px;padding:4px 9px;border-radius:6px;background:#ffffff0d;font-size:14px}#whoP span:last-child{color:#a9c1c4;font-variant-numeric:tabular-nums}
 @media(orientation:portrait) and (max-width:620px){#inviteP>div{grid-template-columns:1fr;justify-items:center;text-align:center}#inviteP .row2{justify-content:center}#whoP{width:100%;text-align:left}#qrP{width:min(250px,64vw)}}
@@ -29,15 +29,29 @@ function tell(text,ms=2600){clearTimeout(moveTimer);move.textContent=text;move.h
 let lock=null;async function awake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch{}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(playing||NET.hosting))awake()});addEventListener('pointerdown',()=>{if(playing||NET.hosting)awake()},{passive:true});
 
+// ---------------------------------------------------------------- your name, once, at the start of your first session
+// The name goes with the hidden number of this phone (soul). When there are accounts later, that number shows whose name it is.
+const tidyName=v=>String(v||'').replace(/[^a-zA-Z0-9 _-]/g,'').replace(/\s+/g,' ').trim().slice(0,14);
+const nameBox=el('div');nameBox.id='nameP';nameBox.hidden=true;document.body.append(nameBox);
+function askName(then){
+ if(tidyName(get('name'))){then?.();return}if(!nameBox.hidden)return;
+ const form=el('form'),box=el('input'),say=el('p','','Your levels, light and game numbers are saved under this name, also with whoever started the city.'),ok=el('button','big','This is me');ok.type='submit';box.maxLength=14;box.autocomplete='off';box.spellcheck=false;box.setAttribute('aria-label','Your name');box.placeholder='Name';
+ form.onsubmit=e=>{e.preventDefault();const v=tidyName(box.value),low=v.toLowerCase();
+  if(v.length<2){say.textContent='At least 2 letters or numbers, please.';box.focus();return}
+  if((NET.roster?.()||[]).some(a=>!a.me&&String(a.name||'').toLowerCase()===low)){say.textContent=v+' is already here. Choose another name.';box.focus();return}
+  set('name',v);if(!get('named'))set('named',String(Date.now()));$('name').value=v;NET.setName?.(v);nameBox.hidden=true;box.blur();document.querySelectorAll('#home input').forEach(i=>i.value=v);then?.()};
+ form.append(box,ok);nameBox.replaceChildren(put(el('div'),el('h1','','SUNFALL'),el('p','ask','What is your name?'),form,say));nameBox.hidden=false;setTimeout(()=>box.focus(),60)
+}
+
 // ---------------------------------------------------------------- start or join
 let good=false,note='',code='',pillEl=null;NET.watch((t,ok)=>{note=t||'';good=!!ok;pillNow()});
 const link=()=>location.origin+location.pathname.replace(/index\.html$/,'')+'#'+code;
 const gate=el('div');gate.id='gateP';gate.hidden=true;document.body.append(gate);
 function keep(c){code=c;if(location.hash.slice(1)!==c)history.replaceState(null,'','#'+c)}
-function openCity(c){keep(c);set('mine',c);set('last',c);gate.hidden=true;awake();NET.setName?.($('name').value.trim()||get('name')||'');tell('Opening the city…',0);
+function openCity(c){if(!tidyName(get('name'))){askName(()=>openCity(c));return}keep(c);set('mine',c);set('last',c);gate.hidden=true;awake();NET.setName?.($('name').value.trim()||get('name')||'');tell('Opening the city…',0);
  const show=()=>{tell('');invite(true)};Promise.resolve(NET.host(c,{mode:get('mode')||'Mixed',bots:Number(get('fighters')||14)})).then(show,show)}
 function visit(c){
- keep(c);set('last',c);gate.hidden=true;pillNow();NET.setName?.($('name').value.trim()||get('name')||'');
+ keep(c);set('last',c);gate.hidden=true;pillNow();askName();NET.setName?.($('name').value.trim()||get('name')||'');
  NET.join(c).catch(e=>{
   if(good||code!==c||playing)return;
   // My own city, and nobody is in it any more: open it again without asking.
@@ -108,7 +122,7 @@ const settings=repaint=>[go('Save a copy of my progress',saveFile),go('Put a cop
 // so whoever hosts has the story of all phones. Nothing goes to the internet: it leaves the phone only when somebody copies the report.
 const TODAY=5*86400e3,read=(k,d)=>{try{return JSON.parse(localStorage.getItem(KEY+k))||d}catch{return d}},put2=(k,v)=>{try{localStorage.setItem(KEY+k,JSON.stringify(v))}catch{}};
 let own=read('own',[]).filter(q=>Date.now()-q.t<TODAY),moves=0;const id6=soul.slice(0,6),reports=new Map(read('reports',[]).filter(([,o])=>Date.now()-(o.last||0)<TODAY));
-const about=()=>({name:$('name').value.trim().slice(0,14),ua:navigator.userAgent.slice(0,160),px:[innerWidth,innerHeight,devicePixelRatio],mem:navigator.deviceMemory,cores:navigator.hardwareConcurrency,gpu:window.QUALITY?.info?.().gpu,v:PATHS.VERSION});
+const about=()=>({since:+get('named')||0,name:$('name').value.trim().slice(0,14),ua:navigator.userAgent.slice(0,160),px:[innerWidth,innerHeight,devicePixelRatio],mem:navigator.deviceMemory,cores:navigator.hardwareConcurrency,gpu:window.QUALITY?.info?.().gpu,v:PATHS.VERSION});
 function learn(k,me,l){const o=reports.get(k)||{l:[]};Object.assign(o,me);const have=new Set(o.l.map(q=>q.t));for(const q of l||[])if(q&&Number.isFinite(q.t)&&!have.has(q.t))o.l.push(q);o.l.sort((a,b)=>a.t-b.t);if(o.l.length>600)o.l.splice(0,o.l.length-600);o.last=Date.now();reports.set(k,o)}
 NET.onReport?.(m=>{const d=m.data;if(!d||typeof d.id!=='string'||d.id.length>8)return;learn(d.id,d.me&&typeof d.me==='object'?d.me:{},Array.isArray(d.l)?d.l.slice(0,20):[])});
 // The phone that started the city collects everything by itself, all evening, also when somebody else is the host by then.
@@ -137,10 +151,9 @@ let told=false;setInterval(()=>{
 },30000);
 function reportText(){learn(id6,about(),own);return JSON.stringify({sunfall:'test report 2',at:new Date().toISOString(),phones:[...reports].map(([id,o])=>({id,...o}))})}
 // ---------------------------------------------------------------- go
-$('name').value=get('name')||'';$('name').addEventListener('change',()=>{set('name',$('name').value.trim());NET.setName?.($('name').value.trim())});$('name').addEventListener('input',()=>set('name',$('name').value.trim()));
-let asked=false;
+$('name').value=get('name')||'';$('name').addEventListener('change',()=>{const v=tidyName($('name').value);if(v.length>1)set('name',v);NET.setName?.($('name').value.trim())});setInterval(()=>{const i=document.querySelector('#home input');if(i&&document.activeElement!==i&&!tidyName(i.value)&&get('name'))i.value=$('name').value=get('name')},1500);$('name').addEventListener('input',()=>{const v=tidyName($('name').value);if(v.length>1)set('name',v)});
 // Before "Into the city": there has to be a city, and a name helps the others.
-function ready(){if(!code){welcome();return false}awake();if(!$('name').value.trim()&&!asked){asked=true;tell('Type your name first, so the others know you');document.querySelector('#home input')?.focus();return false}return true}
+function ready(){if(!code){welcome();return false}awake();if(!tidyName(get('name'))){askName(()=>document.querySelector('#home .play')?.click());return false}return true}
 addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==code)location.reload()});
 addEventListener('load',()=>{const c=clean(location.hash.slice(1));if(c.length===5)visit(c);else welcome()});
 function entering(on){const b=document.querySelector('#home .play');if(b){b.textContent=on?'Entering…':'Into the city';b.disabled=on}}
