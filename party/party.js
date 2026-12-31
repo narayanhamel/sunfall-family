@@ -33,14 +33,25 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(playing|
 // The name goes with the hidden number of this phone (soul). When there are accounts later, that number shows whose name it is.
 const tidyName=v=>String(v||'').replace(/[^a-zA-Z0-9 _-]/g,'').replace(/\s+/g,' ').trim().slice(0,14);
 const nameBox=el('div');nameBox.id='nameP';nameBox.hidden=true;document.body.append(nameBox);
-function askName(then){
+// Whoever types a name that has a savegame gets that savegame. No password on purpose: we are among friends.
+const nameTaken=v=>(NET.roster?.()||[]).some(a=>!a.me&&String(a.name||'').toLowerCase()===v.toLowerCase());
+function askName(then,start){
  if(tidyName(get('name'))){then?.();return}if(!nameBox.hidden)return;
- const form=el('form'),box=el('input'),say=el('p','','Your levels, light and game numbers are saved under this name, also with whoever started the city.'),ok=el('button','big','This is me');ok.type='submit';box.maxLength=14;box.autocomplete='off';box.spellcheck=false;box.setAttribute('aria-label','Your name');box.placeholder='Name';
- form.onsubmit=e=>{e.preventDefault();const v=tidyName(box.value),low=v.toLowerCase();
+ const form=el('form'),box=el('input'),hint='Played before? Type the same name and your progress comes back. Names and progress are saved on a public page, so a nickname is fine.',say=el('p','',hint),ok=el('button','big','This is me');ok.type='submit';box.maxLength=14;box.autocomplete='off';box.spellcheck=false;box.setAttribute('aria-label','Your name');box.placeholder='Name';
+ const use=v=>{set('name',v);if(!get('named'))set('named',String(Date.now()));$('name').value=v;NET.setName?.(v);nameBox.hidden=true;box.blur();document.querySelectorAll('#home input').forEach(i=>i.value=v);then?.()};
+ form.onsubmit=async e=>{e.preventDefault();if(ok.disabled)return;const v=tidyName(box.value);
   if(v.length<2){say.textContent='At least 2 letters or numbers, please.';box.focus();return}
-  if((NET.roster?.()||[]).some(a=>!a.me&&String(a.name||'').toLowerCase()===low)){say.textContent=v+' is already here. Choose another name.';box.focus();return}
-  set('name',v);if(!get('named'))set('named',String(Date.now()));$('name').value=v;NET.setName?.(v);nameBox.hidden=true;box.blur();document.querySelectorAll('#home input').forEach(i=>i.value=v);then?.()};
- form.append(box,ok);nameBox.replaceChildren(put(el('div'),el('h1','','SUNFALL'),el('p','ask','What is your name?'),form,say));nameBox.hidden=false;setTimeout(()=>box.focus(),60)
+  if(nameTaken(v)){say.textContent=v+' is already here. Choose another name.';box.focus();return}
+  ok.disabled=true;ok.textContent='Looking for your savegame…';const q=await findSave(v);ok.disabled=false;ok.textContent='This is me';
+  if(!q||q.id===id6){use(v);return}
+  isItYou(q,()=>{if(start)try{sessionStorage.setItem(KEY+'start',start)}catch{}comeBack(q)},()=>{nameBox.replaceChildren(page);say.textContent='Then choose another name.';box.value='';box.focus()})};
+ form.append(box,ok);const page=put(el('div'),el('h1','','SUNFALL'),el('p','ask','What is your name?'),form,say);nameBox.replaceChildren(page);nameBox.hidden=false;setTimeout(()=>box.focus(),60)
+}
+function isItYou(q,yes,no){nameBox.replaceChildren(put(el('div'),el('h1','','SUNFALL'),el('p','ask','Welcome back, '+q.name+'?'),el('p','','There is a savegame with this name'+(q.lv?', highest hero level '+q.lv:'')+', from '+new Date(q.at).toLocaleDateString('en-GB',{day:'numeric',month:'long'})+'.'),go('Yes, that is me',yes,'big'),go('No, I am somebody else',no)));nameBox.hidden=false}
+// The savegame goes into this phone, together with what is already here, and the page starts again with it.
+function comeBack(q){
+ try{putBack(q.save,true)}catch(e){nameBox.hidden=true;tell(e.message||'That did not work',3500);return}
+ set('name',q.name);set('named',String(q.since||Date.now()));set('sync',String(q.at));nameBox.hidden=true;tell('Welcome back, '+q.name,0);setTimeout(()=>location.reload(),700)
 }
 
 // ---------------------------------------------------------------- start or join
@@ -48,7 +59,7 @@ let good=false,note='',code='',pillEl=null;NET.watch((t,ok)=>{note=t||'';good=!!
 const link=()=>location.origin+location.pathname.replace(/index\.html$/,'')+'#'+code;
 const gate=el('div');gate.id='gateP';gate.hidden=true;document.body.append(gate);
 function keep(c){code=c;if(location.hash.slice(1)!==c)history.replaceState(null,'','#'+c)}
-function openCity(c){if(!tidyName(get('name'))){askName(()=>openCity(c));return}keep(c);set('mine',c);set('last',c);gate.hidden=true;awake();NET.setName?.($('name').value.trim()||get('name')||'');tell('Opening the city…',0);
+function openCity(c){if(!tidyName(get('name'))){askName(()=>openCity(c),c);return}keep(c);set('mine',c);set('last',c);gate.hidden=true;awake();NET.setName?.($('name').value.trim()||get('name')||'');tell('Opening the city…',0);
  const show=()=>{tell('');invite(true)};Promise.resolve(NET.host(c,{mode:get('mode')||'Mixed',bots:Number(get('fighters')||14)})).then(show,show)}
 function visit(c){
  keep(c);set('last',c);gate.hidden=true;pillNow();askName();NET.setName?.($('name').value.trim()||get('name')||'');
@@ -100,12 +111,12 @@ setInterval(()=>{ping.hidden=!pingOn()||!playing;if(ping.hidden)return;const n=N
 const KEEP=['sunfall.legacy.1','sunfall.items.1','sunfall.runes.1','sunfall.school.1','sunfall.controls.1','sunfall.crown.1','sunfall.deeds.1','sunfall.tree.1','sunfall.shop.1','sunfall.paths.1','sunfall.relics.1'];
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 function backup(bare){const o={v:1,at:Date.now(),name:$('name').value,k:{}};for(const k of KEEP){const v=localStorage.getItem(k);if(v!=null)o.k[k]=v}if(!bare&&own.length)o.log={id:id6,...about(),l:own.slice(-300)};return 'SUNFALL1.'+b64(fflate.deflateSync(new TextEncoder().encode(JSON.stringify(o)),{level:9}))}
-function putBack(text){
+function putBack(text,newer){
  const m=/SUNFALL1\.([A-Za-z0-9+/=\s]+)/.exec(String(text||''));if(!m)throw Error('This is not a Sunfall backup');
  const o=JSON.parse(new TextDecoder().decode(fflate.inflateSync(un64(m[1].replace(/\s/g,'')))));if(o?.v!==1||!o.k)throw Error('This is not a Sunfall backup');
  // What only grows is put together, so an old copy never takes anything away.
  const json=t=>{try{return JSON.parse(t)}catch{return null}},both={'sunfall.crown.1':LIGHT.merge,'sunfall.deeds.1':LIGHT.mergeDeeds,'sunfall.tree.1':LIGHT.mergeTree,'sunfall.shop.1':HOME.merge,'sunfall.paths.1':BUILDS.mergeRoutes,'sunfall.relics.1':RELICS.merge};
- for(const k of KEEP){if(typeof o.k[k]!=='string'||o.k[k].length>400000)continue;const v=json(o.k[k]);if(v==null)continue;if(both[k])localStorage.setItem(k,JSON.stringify(both[k](v,json(localStorage.getItem(k)))));else if(localStorage.getItem(k)==null)localStorage.setItem(k,o.k[k])}
+ for(const k of KEEP){if(typeof o.k[k]!=='string'||o.k[k].length>400000)continue;const v=json(o.k[k]);if(v==null)continue;if(both[k])localStorage.setItem(k,JSON.stringify(both[k](v,json(localStorage.getItem(k)))));else if(newer||localStorage.getItem(k)==null)localStorage.setItem(k,o.k[k])}
  if(o.name&&!$('name').value)set('name',String(o.name).slice(0,14))
 }
 function saveFile(){
@@ -128,13 +139,33 @@ const about=()=>({claim,since:+get('named')||0,name:$('name').value.trim().slice
 function learn(k,me,l){const o=reports.get(k)||{l:[]};Object.assign(o,me);const have=new Set(o.l.map(q=>q.t));for(const q of l||[])if(q&&Number.isFinite(q.t)&&!have.has(q.t))o.l.push(q);o.l.sort((a,b)=>a.t-b.t);if(o.l.length>600)o.l.splice(0,o.l.length-600);o.last=Date.now();reports.set(k,o)}
 // The progress of everybody, for the day there is a real database: the newest copy per phone.
 const saves=new Map(read('saves',[]).filter(q=>Array.isArray(q)&&typeof q[1]?.save==='string'));let sentSave='';
-function keepSave(id,o){if(typeof o?.save!=='string'||!/^SUNFALL1\.[A-Za-z0-9+/=]{20,3900}$/.test(o.save)||!Number.isFinite(o.at))return;const was=saves.get(id);if(was&&was.at>=o.at)return;if(!was&&saves.size>40)return;saves.set(id,{name:tidyName(o.name),claim:String(o.claim||'').slice(0,64),since:+o.since||0,at:o.at,save:o.save})}
-const mySave=()=>({save:backup(true),at:Date.now(),name:get('name'),claim,since:+get('named')||0});
-setInterval(()=>{if(!playing)return;const o=mySave(),k=localStorage.getItem('sunfall.deeds.1')+localStorage.getItem('sunfall.shop.1')+localStorage.getItem('sunfall.crown.1')+o.name+moves;if(k===sentSave||o.save.length>3700)return;keepSave(id6,o);try{NET.fetch('/report',{method:'POST',body:JSON.stringify({id:id6,mine:o})}).then(r=>{if(r.ok)sentSave=k},()=>{})}catch{}},60000);
+const goodSave=o=>typeof o?.save==='string'&&/^SUNFALL1\.[A-Za-z0-9+/=]{20,14000}$/.test(o.save)&&Number.isFinite(o.at)&&!!tidyName(o.name),better=(a,b)=>!b||(a.n||0)>(b.n||0)||(a.n||0)===(b.n||0)&&a.at>b.at;
+const tidySave=(id,o)=>({id:String(id||'').slice(0,8),name:tidyName(o.name),claim:String(o.claim||'').slice(0,64),since:+o.since||0,at:o.at,n:+o.n||0,lv:+o.lv||0,save:o.save});
+function keepSave(id,o){if(!goodSave(o))return;const was=saves.get(id);if(was&&was.at>=o.at)return;if(!was&&saves.size>40)return;saves.set(id,tidySave(id,o))}
+// n only grows with playing: with it a new, empty phone can never replace a savegame that has more in it.
+const mySave=()=>{const d=LIGHT.allDeeds(LIGHT.loadDeeds());return {save:backup(true),at:Date.now(),name:get('name'),claim,since:+get('named')||0,n:Math.round(d.games+d.kills+d.deaths+d.time/60),lv:Math.max(...[0,1,2].map(LIGHT.level))}};
+const low=v=>tidyName(v).toLowerCase(),nameFile=v=>'players/'+low(v)+'.json';
+function newestByName(){const by=new Map();for(const o of saves.values())if(o.name&&better(o,by.get(low(o.name))))by.set(low(o.name),o);return by}
+// Two places know savegames: the city you are in, and the public page on GitHub. The one with the most played wins.
+const DATA='narayanhamel/sunfall-family',BRANCH='data',soon=(ms,q)=>Promise.race([q,new Promise(y=>setTimeout(y,ms,null))]).catch(()=>null);
+async function fromGitHub(name){
+ const path=nameFile(name).split('/').map(encodeURIComponent).join('/');
+ for(const [u,h] of [['https://api.github.com/repos/'+DATA+'/contents/'+path+'?ref='+BRANCH,{Accept:'application/vnd.github.raw+json'}],['https://raw.githubusercontent.com/'+DATA+'/'+BRANCH+'/'+path,{}]])try{const r=await window.fetch(u,{headers:h,cache:'no-store',referrerPolicy:'no-referrer'});if(r.ok)return await r.json();if(r.status===404)return null}catch{}
+ return null
+}
+async function fromCity(name){for(let i=0;i<4;i++){if(NET.hosting||!code)return null;if(good)try{const r=await NET.fetch('/reports',{method:'POST',body:JSON.stringify({who:low(name)})});if(r.ok)return (await r.json()).found||null}catch{}await new Promise(y=>setTimeout(y,800))}return null}
+async function findSave(name){
+ let best=newestByName().get(low(name))||null;
+ for(const o of await Promise.all([soon(5000,fromGitHub(name)),soon(5000,fromCity(name))]))if(goodSave(o)&&low(o.name)===low(name)&&better(o,best))best=tidySave(o.id,o);
+ return best
+}
+// Played on another device since? Then that progress comes in when you open the game, never in the middle of a fight.
+async function catchUp(){const name=tidyName(get('name'));if(!name)return;for(const ask of [fromGitHub,fromCity]){const q=await soon(5000,ask(name));if(playing||!nameBox.hidden||low(get('name'))!==low(name)||document.querySelector('#home .play')?.disabled)return;if(goodSave(q)&&low(q.name)===low(name)&&q.id!==id6&&q.at>(+get('sync')||0)){comeBack(tidySave(q.id,q));return}}}
+setInterval(()=>{if(!playing)return;const o=mySave(),k=localStorage.getItem('sunfall.deeds.1')+localStorage.getItem('sunfall.shop.1')+localStorage.getItem('sunfall.crown.1')+o.name+moves;if(k===sentSave||o.save.length>14000)return;keepSave(id6,o);try{NET.fetch('/report',{method:'POST',body:JSON.stringify({id:id6,mine:o})}).then(r=>{if(r.ok)sentSave=k},()=>{})}catch{}},60000);
 NET.onReport?.(m=>{const d=m.data;if(!d||typeof d.id!=='string'||!/^[A-Z0-9]{4,8}$/.test(d.id))return;if(d.mine){keepSave(d.id,d.mine);return}learn(d.id,d.me&&typeof d.me==='object'?d.me:{},Array.isArray(d.l)?d.l.slice(0,20):[])});
 // The phone that started the city collects everything by itself, all evening, also when somebody else is the host by then.
 const collects=()=>{const v=get('collect');return v?v==='on':get('mine')===code};let round=0;
-NET.onGather?.(d=>{learn(id6,about(),own);const have=d?.have||{},from=Math.max(0,d?.from|0);let left=70,more=false;const out=[];for(const [id,o] of reports){const [n,last]=Array.isArray(have[id])?have[id]:[0,0];let l=o.l.filter(q=>q.t>last);if(!l.length&&o.l.length>n)l=o.l.slice(from%o.l.length);if(l.length>left)more=true;l=l.slice(0,left);left-=l.length;if(l.length){const {l:all,last:x,...me}=o;out.push([id,me,l])}}const mine=[];for(const [id,o] of saves)if(o.at>(+d?.saves?.[id]||0)){if(mine.length>4){more=true;break}mine.push([id,o])}return {out,more,mine}});
+NET.onGather?.(d=>{if(typeof d?.who==='string')return {found:newestByName().get(low(d.who))||null};learn(id6,about(),own);const have=d?.have||{},from=Math.max(0,d?.from|0);let left=70,more=false;const out=[];for(const [id,o] of reports){const [n,last]=Array.isArray(have[id])?have[id]:[0,0];let l=o.l.filter(q=>q.t>last);if(!l.length&&o.l.length>n)l=o.l.slice(from%o.l.length);if(l.length>left)more=true;l=l.slice(0,left);left-=l.length;if(l.length){const {l:all,last:x,...me}=o;out.push([id,me,l])}}const mine=[];let room=30000;for(const [id,o] of saves)if(o.at>(+d?.saves?.[id]||0)){if(room<0){more=true;break}mine.push([id,o]);room-=o.save.length}return {out,more,mine}});
 async function collect(){
  if(!collects()||NET.hosting||!good||!code)return;
  for(let i=0;i<12;i++){learn(id6,about(),own);const have={};for(const [id,o] of reports)have[id]=[o.l.length,o.l.at(-1)?.t||0];
@@ -142,18 +173,18 @@ async function collect(){
   round=(round+70)%700;for(const [id,me,l] of Array.isArray(a?.out)?a.out.slice(0,40):[])if(typeof id==='string'&&id.length<9)learn(id,me&&typeof me==='object'?me:{},Array.isArray(l)?l:[]);for(const q of Array.isArray(a?.mine)?a.mine.slice(0,10):[])if(Array.isArray(q)&&typeof q[0]==='string'&&q[0].length<9)keepSave(q[0],q[1]);if(!a?.more)break}
  put2('reports',[...reports]);put2('saves',[...saves])
 }
-// ---------------------------------------------------------------- the owner's phone writes it all away: to a private repository of his on GitHub
+// ---------------------------------------------------------------- the owner's phone writes it all away: to a repository of his on GitHub, public so that every phone can read its own savegame
 // The key is typed in by the owner, stays in the storage of this one phone, and is sent to api.github.com only. It is never in a report, a save or a message.
 const API='https://api.github.com/repos/',shas=new Map();let admin=read('admin',null),writing=false,wrote='';
-if(!(admin&&/^[\w.-]+\/[\w.-]+$/.test(admin.repo||'')&&admin.key))admin=null;
-const gh=(path,o={},a=admin)=>window.fetch(API+a.repo+path,{...o,cache:'no-store',referrerPolicy:'no-referrer',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+a.key,...(o.body?{'Content-Type':'application/json'}:{})}});
-async function checkRepo(a){let r;try{r=await gh('',{},a)}catch{throw Error('No internet, or GitHub cannot be reached.')}if(r.status===401)throw Error('GitHub does not accept this key.');if(!r.ok)throw Error('This key cannot see '+a.repo+'.');const q=await r.json();if(!q.private)throw Error('This repository is public. Make it private first: it will hold the data of your friends.');if(q.permissions&&!q.permissions.push)throw Error('This key may read, but not write.')}
-async function putFile(path,text){
+if(!admin?.key)admin=null;
+const gh=(path,o={},a=admin)=>window.fetch(API+DATA+path,{...o,cache:'no-store',referrerPolicy:'no-referrer',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+a.key,...(o.body?{'Content-Type':'application/json'}:{})}});
+async function checkRepo(a){let r;try{r=await gh('',{},a)}catch{throw Error('No internet, or GitHub cannot be reached.')}if(r.status===401)throw Error('GitHub does not accept this key.');if(!r.ok)throw Error('This key cannot see '+DATA+'.');const q=await r.json();if(q.permissions&&!q.permissions.push)throw Error('This key may read, but not write.')}
+async function putFile(path,text,older){
  const url='/contents/'+path.split('/').map(encodeURIComponent).join('/'),body=b64(new TextEncoder().encode(text));
  for(let i=0;i<3;i++){
-  if(!shas.has(path)){const r=await gh(url);if(r.ok)shas.set(path,(await r.json()).sha);else if(r.status!==404)throw Error('GitHub answered '+r.status)}
-  const r=await gh(url,{method:'PUT',body:JSON.stringify({message:'Sunfall '+path,content:body,...(shas.get(path)?{sha:shas.get(path)}:{})})});
-  if(r.ok){shas.set(path,(await r.json()).content.sha);return}
+  if(!shas.has(path)){const r=await gh(url+'?ref='+BRANCH);if(r.ok){const q=await r.json();shas.set(path,q.sha);if(older&&older(q)){shas.delete(path);return false}}else if(r.status!==404)throw Error('GitHub answered '+r.status)}
+  const r=await gh(url,{method:'PUT',body:JSON.stringify({message:'Sunfall '+path,branch:BRANCH,content:body,...(shas.get(path)?{sha:shas.get(path)}:{})})});
+  if(r.ok){shas.set(path,(await r.json()).content.sha);return true}
   if(r.status===409||r.status===422){shas.delete(path);continue}throw Error('GitHub answered '+r.status)
  }throw Error('Could not write '+path)
 }
@@ -164,18 +195,18 @@ async function writeAway(){
   if(NET.hosting)keepSave(id6,mySave());
   const day=new Date(Date.now()-6*3600e3).toLocaleDateString('sv'),r=reportText(),k=r.length+':'+[...reports.values()].reduce((n,o)=>n+(o.l.at(-1)?.t||0),0);
   if(done.get('r')!==k){await putFile('reports/'+day+'-'+(code||'city')+'-'+id6+'.json',r);done.set('r',k)}
-  for(const [id,o] of saves)if(done.get(id)!==o.at){await putFile('players/'+id+'.json',JSON.stringify({id,...o},null,1));done.set(id,o.at)}
+  for(const [k,o] of newestByName())if(done.get(k)!==o.at){await putFile(nameFile(k),JSON.stringify(o,null,1),q=>{try{const was=JSON.parse(new TextDecoder().decode(un64(String(q.content||'').replace(/\s/g,''))));return goodSave(was)&&better(was,o)}catch{return false}});done.set(k,o.at)}
   wrote='Last saved '+new Date().toTimeString().slice(0,5)
  }catch(e){wrote=String(e?.message||'Not saved')+' ('+new Date().toTimeString().slice(0,5)+')'}finally{writing=false}
 }
 setInterval(writeAway,5*60000);document.addEventListener('visibilitychange',()=>{if(document.hidden)writeAway()});
 function adminPage(repaint){
- const form=el('form'),repo=el('input'),key=el('input'),say=el('p','',admin?wrote||'On. Saves every 5 minutes while the game is open.':'The key stays on this phone only.'),box=el('div');box.id='adminP';const shut=()=>{box.remove();repaint()};
- repo.value=admin?.repo||'narayanhamel/sunfall-data';repo.setAttribute('aria-label','Repository');repo.autocapitalize='off';repo.spellcheck=false;key.type='password';key.autocomplete='off';key.placeholder=admin?'Key is saved':'GitHub key';key.setAttribute('aria-label','GitHub key');
+ const form=el('form'),key=el('input'),say=el('p','',admin?wrote||'On. Saves every 5 minutes while the game is open.':'The key stays on this phone only.'),box=el('div');box.id='adminP';const shut=()=>{box.remove();repaint()};
+ key.type='password';key.autocomplete='off';key.placeholder=admin?'Key is saved':'GitHub key';key.setAttribute('aria-label','GitHub key');
  const ok=el('button','big','Save');ok.type='submit';
- form.onsubmit=async e=>{e.preventDefault();const a={repo:repo.value.trim(),key:key.value.trim()||admin?.key||''};if(!/^[\w.-]+\/[\w.-]+$/.test(a.repo)||!a.key){say.textContent='Fill in both, please.';return}ok.disabled=true;say.textContent='Checking…';
+ form.onsubmit=async e=>{e.preventDefault();const a={key:key.value.trim()||admin?.key||''};if(!a.key){say.textContent='Paste the key first, please.';return}ok.disabled=true;say.textContent='Checking…';
   try{await checkRepo(a);admin=a;put2('admin',a);key.value='';shas.clear();done.clear();set('collect','on');say.textContent='It works. Saving now…';await writeAway();say.textContent=wrote||'On.'}catch(x){say.textContent=x.message}ok.disabled=false};
- form.append(repo,key,ok);box.append(put(el('div'),el('h2','','Save to GitHub'),form,say,put(el('div','row2'),admin?go('Save now',async()=>{say.textContent='Saving…';await writeAway();say.textContent=wrote}):'',admin?go('Remove key',()=>{admin=null;wrote='';try{localStorage.removeItem(KEY+'admin')}catch{}shut()}):'',go('Close',shut))));document.body.append(box)
+ form.append(key,ok);box.append(put(el('div'),el('h2','','Save to GitHub'),form,say,put(el('div','row2'),admin?go('Save now',async()=>{say.textContent='Saving…';await writeAway();say.textContent=wrote}):'',admin?go('Remove key',()=>{admin=null;wrote='';try{localStorage.removeItem(KEY+'admin')}catch{}shut()}):'',go('Close',shut))));document.body.append(box)
 }
 setInterval(collect,25000);
 setInterval(()=>{if(NET.hosting&&reports.size){put2('reports',[...reports]);put2('saves',[...saves])}},15000);
@@ -193,11 +224,18 @@ let told=false;setInterval(()=>{
 },30000);
 function reportText(){learn(id6,about(),own);return JSON.stringify({sunfall:'test report 2',at:new Date().toISOString(),phones:[...reports].map(([id,o])=>({id,...o}))})}
 // ---------------------------------------------------------------- go
-$('name').value=get('name')||'';$('name').addEventListener('change',()=>{const v=tidyName($('name').value);if(v.length>1)set('name',v);NET.setName?.($('name').value.trim())});setInterval(()=>{const i=document.querySelector('#home input');if(i&&document.activeElement!==i&&!tidyName(i.value)&&get('name'))i.value=$('name').value=get('name')},1500);$('name').addEventListener('input',()=>{const v=tidyName($('name').value);if(v.length>1)set('name',v)});
+$('name').value=get('name')||'';setInterval(()=>{const i=document.querySelector('#home input');if(i&&document.activeElement!==i&&!tidyName(i.value)&&get('name'))i.value=$('name').value=get('name')},1500);
+let asking=0,checkingName=false;document.addEventListener('change',async e=>{if(!e.target.matches?.('#home input[aria-label="Your name"]'))return;
+ const v=tidyName($('name').value),was=get('name')||'',show=n=>{$('name').value=n;document.querySelectorAll('#home input').forEach(i=>i.value=n);NET.setName?.(n)},turn=++asking;if(v===was)return;if(v.length<2){show(was);return}
+ if(low(v)===low(was)){set('name',v);show(v);return}
+ if(nameTaken(v)){tell(v+' is already here',2500);show(was);return}
+ checkingName=true;const q=await findSave(v);if(turn!==asking)return;checkingName=false;if(!q||q.id===id6||playing){if(q&&q.id!==id6){show(was);return}set('name',v);show(v);return}
+ isItYou(q,()=>comeBack(q),()=>{nameBox.hidden=true;show(was)})
+});
 // Before "Into the city": there has to be a city, and a name helps the others.
-function ready(){if(!code){welcome();return false}awake();if(!tidyName(get('name'))){askName(()=>document.querySelector('#home .play')?.click());return false}return true}
+function ready(){if(!code){welcome();return false}if(checkingName){tell('Looking up your name…',900);return false}awake();if(!tidyName(get('name'))){askName(()=>document.querySelector('#home .play')?.click());return false}return true}
 addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==code)location.reload()});
-addEventListener('load',()=>{const c=clean(location.hash.slice(1));if(c.length===5)visit(c);else welcome()});
+addEventListener('load',()=>{const c=clean(location.hash.slice(1));let begin='';try{begin=clean(sessionStorage.getItem(KEY+'start'));sessionStorage.removeItem(KEY+'start')}catch{}if(begin.length===5&&tidyName(get('name')))openCity(begin);else if(c.length===5)visit(c);else welcome();setTimeout(catchUp,300)});
 function entering(on){const b=document.querySelector('#home .play');if(b){b.textContent=on?'Entering…':'Into the city';b.disabled=on}}
-return {entering,writeAway,soul,tell,pill,ready,settings,invite,openCity,visit,backup,putBack,reportText,get code(){return code},get good(){return good}}
+return {entering,writeAway,findSave,soul,tell,pill,ready,settings,invite,openCity,visit,backup,putBack,reportText,get code(){return code},get good(){return good}}
 })();

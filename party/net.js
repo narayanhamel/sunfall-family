@@ -175,7 +175,7 @@ const NET=(()=>{
    else if(k==='t'){const v=Number(body);if(v>=0&&v<5000&&w.key)engine({k:'rtt',key:w.key,ms:v})}
    else if(k==='o'){const v=JSON.parse(body);if(typeof v.key!=='string'||v.key.length>64)return;const old=byKey.get(v.key);if(old&&old!==w)old.key=null;w.key=v.key;w.ready=false;byKey.set(v.key,w);engine({k:'open',key:v.key,tag:v.tag,hero:v.hero})}
    else if(k==='j'){const q=JSON.parse(body);if(q.path==='/leave'&&w.key&&q.data?.token!==w.key)return;if(q.path==='/reports'){let json={};try{json=gather(q.data)||{}}catch(e){console.error(e)}w.say('a'+JSON.stringify({id:q.id,status:200,json}));return}inquire(q.path,q.data).then(r=>w.say('a'+JSON.stringify({id:q.id,...r})))}
-   else if(k==='z'&&body.length<=4096){w.notes=(w.notes||[]).filter(t=>now()-t<10000);if(w.notes.length<30){w.notes.push(now());report(w.key,news.people.find(a=>a.key===w.key)?.name||w.info?.name||'',body)}}
+   else if(k==='z'&&body.length<=16000){w.notes=(w.notes||[]).filter(t=>now()-t<10000);if(w.notes.length<30){w.notes.push(now());report(w.key,news.people.find(a=>a.key===w.key)?.name||w.info?.name||'',body)}}
   }
   else if(w.id===city.host){
    if(k==='a'){const r=JSON.parse(body);answer(r.id,r)}
@@ -317,7 +317,7 @@ const NET=(()=>{
  async function fetch(path,init){
   const data=init?.body?JSON.parse(init.body):undefined;
   if(path==='/mode')return reply({status:200,json:{party:null}});
-  if(path==='/report'){const text=JSON.stringify(data??null);if(text.length>4096)return reply({status:413,text:'Too long'});if(hosting)report(sock?.key||null,nick,text);else{const w=live(city.host);if(!w||!w.room()||!w.say('z'+text))return reply({status:503,text:'Not sent'})}return reply({status:200,json:{ok:true}})}
+  if(path==='/report'){const text=JSON.stringify(data??null);if(text.length>16000)return reply({status:413,text:'Too long'});if(hosting)report(sock?.key||null,nick,text);else{const w=live(city.host);if(!w||!w.room()||!w.say('z'+text))return reply({status:503,text:'Not sent'})}return reply({status:200,json:{ok:true}})}
   if(path==='/leave'){mine=null;const q={id:++rpc,path,data,yes(){}};if(sock?.key===data?.token)sock.readyState=3;send(q);return reply({status:200,text:'ok',json:{ok:true}})}
   // The numbers of the evening for the phone that collects them: only from a host who is there now, no waiting for another one.
   if(path==='/reports'){if(hosting||!live(city.host))return reply({status:503,text:''});return reply(await new Promise((yes,no)=>{const q={id:++rpc,path,data,yes};q.at=now();q.limit=setTimeout(()=>{pend.delete(q.id);no(Error('timeout'))},8000);pend.set(q.id,q);send(q)}))}
