@@ -1,0 +1,122 @@
+// SUNFALL PARTY: everybody on his own phone, one shared Last Light. This file is only the screens around it:
+// start or join, invite, who is here, a change of host, and the copy of your progress. net.js connects, city.js runs the city.
+'use strict';
+window.PARTY=(()=>{
+const el=(t,c='',x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},put=(e,...l)=>{e.append(...l.filter(q=>q!=null&&q!==''));return e},go=(x,f,c='')=>{const b=el('button',c,x);b.type='button';b.onclick=f;return b};
+const KEY='sunfall.party.',get=k=>{try{return localStorage.getItem(KEY+k)}catch{return null}},set=(k,v)=>{try{localStorage.setItem(KEY+k,v)}catch{}};
+const LETTERS='ABCDEFGHJKMNPQRSTUVWXYZ23456789',clean=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5),random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>LETTERS[v%LETTERS.length]).join('');
+// Who this phone is, for as long as its storage lives.
+let soul=get('soul');if(!/^[A-Z0-9]{16}$/.test(soul||''))set('soul',soul=random(16));
+try{navigator.storage?.persist?.().catch(()=>{})}catch{}
+const css=el('style');css.textContent=`
+#paths,#kit,#pathPreview,#district,#side,#pack,#kitBar,#vaultBar,#packInfo,#history,#againNow,#hostAdmin{display:none!important}
+#gateP,#inviteP{position:fixed;inset:0;z-index:70;display:grid;place-items:center;overflow:auto;box-sizing:border-box;padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));color:#eef3ee;background:#07121bf5;font:500 15px/1.4 system-ui;touch-action:pan-y}:is(#gateP,#inviteP)[hidden]{display:none}:is(#gateP,#inviteP) *{touch-action:pan-y}
+#gateP{background:linear-gradient(#07121bb8,#07121bf2),url(horizons.webp) 50% 40%/cover}#gateP>div{width:min(430px,100%);text-align:center}#gateP h1{font-size:clamp(34px,11vw,58px);margin:0 0 6px}#gateP p{margin:8px 0;color:#d9e0dd}
+:is(#gateP,#inviteP) button{min-height:46px;padding:8px 16px;border:1px solid #bb955f88;border-radius:8px;background:#132430;color:#f4ead2;font:600 15px system-ui;letter-spacing:0;text-transform:none}:is(#gateP,#inviteP) button.big{display:block;width:100%;min-height:58px;margin:12px 0;border-color:#ffe9b0;background:linear-gradient(#ffe3a0,#d89f49);color:#231503;font:700 19px Georgia,serif}:is(#gateP,#inviteP) button:disabled{opacity:.6}
+#gateP form{display:flex;gap:8px;justify-content:center}#gateP input{width:8.5em;min-height:46px;box-sizing:border-box;text-align:center;font:700 20px system-ui;letter-spacing:3px;text-transform:uppercase;color:#fff;background:#0b1720;border:1px solid #bb955f88;border-radius:8px}
+#inviteP>div{display:grid;grid-template-columns:minmax(150px,290px) minmax(220px,380px);gap:14px 26px;align-items:start;width:min(700px,100%)}#inviteP h2{margin:0;font:400 24px Georgia,serif;color:#ffe08f}#qrP{padding:10px;background:#fff;border-radius:10px;box-sizing:border-box;width:100%;max-width:min(290px,72vh);aspect-ratio:1}#qrP svg{display:block;width:100%;height:100%}#inviteP .code{font:700 26px/1.1 system-ui;letter-spacing:6px;color:#ffe08f}#inviteP p{margin:4px 0;font-size:13.5px;color:#cfd8d6}#inviteP .row2{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}#inviteP label{display:grid;gap:3px;font-size:12.5px;color:#cfd8d6}#inviteP select{min-height:42px;padding:4px 8px;font:600 15px system-ui;color:#fff;background:#132430;border:1px solid #bb955f88;border-radius:8px}
+#whoP{display:grid;gap:3px;margin:6px 0;max-height:34vh;overflow:auto}#whoP div{display:flex;justify-content:space-between;gap:10px;padding:4px 9px;border-radius:6px;background:#ffffff0d;font-size:14px}#whoP span:last-child{color:#a9c1c4;font-variant-numeric:tabular-nums}
+@media(orientation:portrait) and (max-width:620px){#inviteP>div{grid-template-columns:1fr;justify-items:center;text-align:center}#inviteP .row2{justify-content:center}#whoP{width:100%;text-align:left}#qrP{width:min(250px,64vw)}}
+#home .partyPill{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 13px;white-space:nowrap;font-size:13.5px}#home .partyPill i{width:9px;height:9px;border-radius:50%;background:#e2a33c}#home .partyPill i.ok{background:#58d68d}
+#moveP{position:fixed;left:50%;top:calc(17% + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;max-width:82vw;padding:9px 18px;border:1px solid #dcb771;border-radius:9px;background:#0a151ff2;color:#ffe9bd;font:600 14.5px/1.35 system-ui;text-align:center;pointer-events:none}#moveP[hidden]{display:none}
+#pingP{position:absolute;z-index:4;left:50%;top:calc(3px + env(safe-area-inset-top));transform:translateX(-50%);padding:1px 8px;border-radius:6px;background:#09121e99;color:#cfe9d6;font:600 11px/1.5 system-ui;pointer-events:none;white-space:nowrap}#pingP[hidden]{display:none}`;document.head.append(css);
+
+// ---------------------------------------------------------------- one line of news on top of everything
+const move=el('div');move.id='moveP';move.hidden=true;move.setAttribute('role','status');document.body.append(move);let moveTimer=0;
+function tell(text,ms=2600){clearTimeout(moveTimer);move.textContent=text;move.hidden=!text;if(text&&ms)moveTimer=setTimeout(()=>move.hidden=true,ms)}
+
+// ---------------------------------------------------------------- the screen stays on while you play or host
+let lock=null;async function awake(){try{if(!lock||lock.released)lock=await navigator.wakeLock.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(playing||NET.hosting))awake()});addEventListener('pointerdown',()=>{if(playing||NET.hosting)awake()},{passive:true});
+
+// ---------------------------------------------------------------- start or join
+let good=false,note='',code='',pillEl=null;NET.watch((t,ok)=>{note=t||'';good=!!ok;pillNow()});
+const link=()=>location.origin+location.pathname.replace(/index\.html$/,'')+'#'+code;
+const gate=el('div');gate.id='gateP';gate.hidden=true;document.body.append(gate);
+function keep(c){code=c;if(location.hash.slice(1)!==c)history.replaceState(null,'','#'+c)}
+function openCity(c){keep(c);set('mine',c);set('last',c);gate.hidden=true;awake();NET.setName?.($('name').value.trim()||get('name')||'');tell('Opening the city…',0);
+ const show=()=>{tell('');invite(true)};Promise.resolve(NET.host(c,{mode:get('mode')||'Mixed',bots:Number(get('fighters')||14)})).then(show,show)}
+function visit(c){
+ keep(c);set('last',c);gate.hidden=true;pillNow();NET.setName?.($('name').value.trim()||get('name')||'');
+ NET.join(c).catch(e=>{
+  if(good||code!==c||playing)return;
+  // My own city, and nobody is in it any more: open it again without asking.
+  if(c===get('mine')&&/unavailable|not open/i.test((e?.type||'')+' '+(e?.message||'')+' '+note)){openCity(c);return}
+  gate.replaceChildren(put(el('div'),el('h1','','SUNFALL'),el('p','','City '+c+' does not answer. Is the wifi on, and is somebody still in it?'),go('Try again',()=>visit(c),'big'),go('Nobody is in it: start it here',()=>openCity(c)),' ',go('Another city',()=>{code='';history.replaceState(null,'',location.pathname);welcome()})));gate.hidden=false
+ })
+}
+function welcome(){
+ const mine=get('mine'),last=get('last'),form=el('form'),box=el('input'),card=el('div');box.placeholder='Code';box.maxLength=5;box.autocomplete='off';box.setAttribute('aria-label','City code');form.append(box,go('Join',()=>form.requestSubmit()));
+ form.onsubmit=e=>{e.preventDefault();const v=clean(box.value);if(v.length===5)visit(v)};
+ put(card,el('h1','','SUNFALL'),el('p','','One of you starts the city. Everybody else scans the QR code with his own phone.'),go(mine?'Open my city again':'Start a city',()=>openCity(mine||random(5)),'big'),last&&last!==mine?go('Back to city '+last,()=>visit(last)):'',el('p','','Did you get a code?'),form);
+ gate.replaceChildren(card);gate.hidden=false
+}
+
+// ---------------------------------------------------------------- invite, who is here, settings of the host
+const sheet=el('div');sheet.id='inviteP';sheet.hidden=true;document.body.append(sheet);const who=el('div');who.id='whoP';
+const humans=()=>{const l=NET.people?.()||[];return l.length?l:playing?s.players.filter(a=>!a.bot).map(a=>({name:a.name})):[]};
+function paintWho(){
+ if(sheet.hidden)return;const all=NET.roster?.()||[],rtt=new Map((NET.people?.()||[]).map(a=>[a.name,a.rtt])),l=all.length?all.map(a=>({name:(a.name||'Somebody')+(a.me?' (you)':''),host:a.host,rtt:rtt.get(a.name)})):humans(),key=JSON.stringify([l.map(a=>[a.name,a.host,Math.round(a.rtt||0)]),NET.hosting,note]);if(who.dataset.key===key)return;who.dataset.key=key;
+ who.replaceChildren(...(l.length?l.map(a=>put(el('div'),el('span','',a.name),el('span','',a.host?'host':a.rtt?Math.round(a.rtt)+' ms':''))):[el('p','','Nobody is here yet.')]))
+}
+function invite(first){
+ const qr=el('div');qr.id='qrP';const q=qrcode(0,'M');q.addData(link());q.make();qr.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});
+ const copy=go('Copy link',async()=>{try{await navigator.clipboard.writeText(link());copy.textContent='Copied ✓'}catch{copy.textContent=link()}setTimeout(()=>copy.textContent='Copy link',2500)});
+ const share=navigator.share?go('Share link',()=>navigator.share({title:'SUNFALL',text:'Play SUNFALL with us',url:link()}).catch(()=>{})):'';
+ const pick=(label,key,now,options,use)=>{const l=el('label','',label),n=el('select');for(const [v,t] of options){const o=el('option','',t);o.value=v;n.append(o)}n.value=String(now);n.onchange=()=>{set(key,n.value);use(n.value)};l.append(n);return l};
+ const settings=NET.hosting?put(el('div','row2'),pick('Fighters in the city','fighters',get('fighters')||14,[[6,'6, small'],[10,'10'],[14,'14, full']],v=>NET.setBots(Number(v))),pick('Bots are','mode',get('mode')||'Mixed',[['Apprentice','Easy'],['Mixed','Mixed'],['Experienced','Normal'],['Elite','Hard']],v=>NET.setMode(v))):'';
+ const right=put(el('div'),el('h2','','Scan to join'),el('div','code',code),put(el('div','row2'),copy,share),who,settings,el('p','',NET.hosting?'This device runs the city now. If it stops, somebody else takes over by himself.':'The city goes on as long as one of you is in it.'),go(first?'Go to my hero':'Back',()=>{sheet.hidden=true},'big'));
+ who.dataset.key='';sheet.replaceChildren(put(el('div'),qr,right));sheet.hidden=false;paintWho()
+}
+setInterval(()=>{paintWho();pillNow()},1000);
+
+// ---------------------------------------------------------------- the button on the first screen
+function pill(){pillEl=go('',()=>invite(false),'partyPill');pillEl.append(el('i'),el('span'));pillNow();return pillEl}
+function pillNow(){if(!pillEl?.isConnected&&!pillEl?.lastChild)return;const n=humans().length,t=!code?'No city':good?(n?n+' playing · Invite':'Invite'):'Connecting…';if(pillEl.lastChild.textContent!==t)pillEl.lastChild.textContent=t;pillEl.firstChild.className=good?'ok':'';pillEl.title=note}
+
+// ---------------------------------------------------------------- the host changes
+NET.onMove?.(m=>{if(m.phase==='lost')tell('The connection is gone. Looking for the city…',0);else if(m.phase==='moving')tell(m.me?'You keep the city alive now…':(m.host||'Somebody')+' keeps the city alive now…',0);else{tell(m.me?'You are the host now. Keep this page open.':'Back in the city',2200);if(m.me)awake()}pillNow()});
+let away=false;setInterval(()=>{const lost=playing&&(reconnecting||performance.now()-lastPacket>1500);if(lost&&move.hidden)tell('Coming back into the city…',0);else if(!lost&&away&&!move.hidden&&move.textContent.startsWith('Coming back'))tell('');away=lost},400);
+
+// ---------------------------------------------------------------- ping, only for who wants to see it
+const ping=el('div');ping.id='pingP';ping.hidden=true;$('hud').append(ping);const pingOn=()=>get('ping')==='on';
+setInterval(()=>{ping.hidden=!pingOn()||!playing;if(ping.hidden)return;const n=NET.stats;ping.textContent=(NET.hosting?'host':n.ping==null?'…':Math.round(n.ping)+' ms')+' · '+fps+' fps'+(n.loss>.02?' · lost '+Math.round(n.loss*100)+'%':'')+(window.QUALITY?' · '+QUALITY.level:'')},1000);
+
+// ---------------------------------------------------------------- a copy of your progress, as a file or as text
+const KEEP=['sunfall.legacy.1','sunfall.items.1','sunfall.runes.1','sunfall.school.1','sunfall.controls.1','sunfall.crown.1','sunfall.deeds.1','sunfall.tree.1','sunfall.shop.1','sunfall.paths.1','sunfall.relics.1'];
+const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+function backup(){const o={v:1,at:Date.now(),name:$('name').value,k:{}};for(const k of KEEP){const v=localStorage.getItem(k);if(v!=null)o.k[k]=v}return 'SUNFALL1.'+b64(fflate.deflateSync(new TextEncoder().encode(JSON.stringify(o)),{level:9}))}
+function putBack(text){
+ const m=/SUNFALL1\.([A-Za-z0-9+/=\s]+)/.exec(String(text||''));if(!m)throw Error('This is not a Sunfall backup');
+ const o=JSON.parse(new TextDecoder().decode(fflate.inflateSync(un64(m[1].replace(/\s/g,'')))));if(o?.v!==1||!o.k)throw Error('This is not a Sunfall backup');
+ // What only grows is put together, so an old copy never takes anything away.
+ const json=t=>{try{return JSON.parse(t)}catch{return null}},both={'sunfall.crown.1':LIGHT.merge,'sunfall.deeds.1':LIGHT.mergeDeeds,'sunfall.tree.1':LIGHT.mergeTree,'sunfall.shop.1':HOME.merge,'sunfall.paths.1':BUILDS.mergeRoutes,'sunfall.relics.1':RELICS.merge};
+ for(const k of KEEP){if(typeof o.k[k]!=='string'||o.k[k].length>400000)continue;const v=json(o.k[k]);if(v==null)continue;if(both[k])localStorage.setItem(k,JSON.stringify(both[k](v,json(localStorage.getItem(k)))));else if(localStorage.getItem(k)==null)localStorage.setItem(k,o.k[k])}
+ if(o.name&&!$('name').value)set('name',String(o.name).slice(0,14))
+}
+function saveFile(){
+ const text=backup(),name='Sunfall '+($('name').value.replace(/[^a-zA-Z0-9 _-]/g,'')||'progress')+'.txt',file=new File([text],name,{type:'text/plain'});
+ if(navigator.canShare?.({files:[file]})){navigator.share({files:[file],title:'Sunfall progress'}).catch(()=>{});return}
+ const a=el('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)
+}
+function loadFile(){const i=el('input');i.type='file';i.accept='.txt,text/plain';i.onchange=async()=>{try{putBack(await i.files[0].text());tell('Your progress is back',1200);setTimeout(()=>location.reload(),900)}catch(e){tell(e.message||'That did not work',3500)}};i.click()}
+// Buttons for the settings page.
+const settings=repaint=>[go('Save a copy of my progress',saveFile),go('Put a copy back',loadFile),go('Show ping: '+(pingOn()?'on':'off'),()=>{set('ping',pingOn()?'off':'on');repaint()}),...(window.QUALITY?[go('Picture: '+QUALITY.mode+(QUALITY.mode==='auto'?' ('+QUALITY.level+')':''),()=>{const l=['auto','high','medium','low'];QUALITY.set(l[(l.indexOf(QUALITY.mode)+1)%4]);repaint()})]:[]),...(NET.hosting&&reports.size?[go('Copy the test report',async()=>{const t=reportText();try{await navigator.clipboard.writeText(t);tell('Copied: paste it in the chat with Claude')}catch{const f=new File([t],'Sunfall test report.txt',{type:'text/plain'}),a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}})]:[])];
+
+// ---------------------------------------------------------------- how well it ran on every phone: only technical numbers, kept on the host
+const reports=new Map(),waits=[];let seenAt=0;(function look(){requestAnimationFrame(look);if(playing&&drawnAt!==seenAt){if(seenAt&&drawnAt-seenAt<2000)waits.push(drawnAt-seenAt);seenAt=drawnAt;if(waits.length>1800)waits.splice(0,600)}})();
+NET.onReport?.(m=>{const l=reports.get(m.data?.soul)||[];l.push({t:new Date().toTimeString().slice(0,5),name:m.name,...m.data});if(l.length>240)l.shift();reports.set(m.data?.soul,l);try{localStorage.setItem(KEY+'report',JSON.stringify([...reports]).slice(-900000))}catch{}});
+const reportText=()=>JSON.stringify({at:new Date().toISOString(),v:PATHS.VERSION,phones:[...reports].map(([,l])=>l)});
+setInterval(()=>{if(!playing||waits.length<60)return;const w=waits.splice(0).sort((a,b)=>a-b),at=q=>Math.round(w[Math.floor((w.length-1)*q)]),n=NET.stats;let oops=[];try{oops=JSON.parse(localStorage.getItem('sunfall.oops')||'[]').slice(0,2).map(o=>String(o.text).slice(0,160))}catch{}
+ try{NET.fetch('/report',{method:'POST',body:JSON.stringify({soul:soul.slice(0,6),ua:navigator.userAgent.slice(0,140),px:[innerWidth,innerHeight,devicePixelRatio],mem:navigator.deviceMemory,cores:navigator.hardwareConcurrency,host:NET.hosting,q:window.QUALITY?[QUALITY.mode,QUALITY.level]:null,frame:[at(.5),at(.9),at(.99)],ping:Math.round(n.ping||0),loss:+(n.loss||0).toFixed(3),path:n.path,n:s.players.length,oops})}).catch(()=>{})}catch{}},30000);
+
+// ---------------------------------------------------------------- go
+$('name').value=get('name')||$('name').value||'';$('name').addEventListener('change',()=>{set('name',$('name').value.trim());NET.setName?.($('name').value.trim())});$('name').addEventListener('input',()=>set('name',$('name').value.trim()));
+let asked=false;
+// Before "Into the city": there has to be a city, and a name helps the others.
+function ready(){if(!code){welcome();return false}awake();if(!$('name').value.trim()&&!asked){asked=true;tell('Type your name first, so the others know you');document.querySelector('#home input')?.focus();return false}return true}
+addEventListener('hashchange',()=>{const c=clean(location.hash.slice(1));if(c&&c!==code)location.reload()});
+addEventListener('load',()=>{const c=clean(location.hash.slice(1));if(c.length===5)visit(c);else welcome()});
+function entering(on){const b=document.querySelector('#home .play');if(b){b.textContent=on?'Entering…':'Into the city';b.disabled=on}}
+return {entering,soul,tell,pill,ready,settings,invite,openCity,visit,backup,putBack,reportText,get code(){return code},get good(){return good}}
+})();
