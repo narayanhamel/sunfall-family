@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.0 party 0.10',
+  const VERSION = '62.1 party 0.11',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,12 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v62.1 Steady',
+      [
+        'Smoother on tablets and phones whose screen switches between 60 and 120 by itself. The game now keeps to an even 60 there too. Before, it sometimes jumped to double speed for a moment, and you felt that as lag.',
+      ],
+    ],
     [
       'v62 Stay Alive',
       [

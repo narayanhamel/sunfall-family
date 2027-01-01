@@ -3707,6 +3707,7 @@ function frame(t) {
 }
 function turn(t) {
   // Fast screens: exactly every second picture. An even rhythm matters more to the eye than the number.
+  // Judged per picture, not by the average: some tablets switch between 60 and 120 all the time (v62.1).
   const step = t - beat;
   beat = t;
   if (step > 3 && step < 40) vsync += (step - vsync) * 0.08;
@@ -3714,7 +3715,7 @@ function turn(t) {
   const light =
       typeof QUALITY !== 'undefined' ? QUALITY.slow : typeof SFX !== 'undefined' && SFX.on && SFX.light,
     skip = light ? Math.max(1, Math.round(33.3 / vsync)) - 0.5 : 0;
-  if (playing && (light ? t - drawnAt < skip * vsync : !fluid && vsync < 9.6 && t - drawnAt < 12.5)) {
+  if (playing && (light ? t - drawnAt < skip * vsync : !fluid && t - drawnAt < 10.2)) {
     requestAnimationFrame(frame);
     return;
   }

@@ -1109,10 +1109,15 @@ window.PARTY = (() => {
     }
   });
   const waits = [],
-    works = (window.PARTY_WORK = []);
-  let seenAt = 0;
-  (function look() {
+    works = (window.PARTY_WORK = []),
+    beats = [0, 0, 0];
+  let seenAt = 0,
+    beatAt = 0;
+  (function look(t = 0) {
     requestAnimationFrame(look);
+    // How the screen itself ticks: at 90 or faster, at 60, or later than that.
+    if (playing && !document.hidden && beatAt) beats[t - beatAt < 12.5 ? 0 : t - beatAt < 20 ? 1 : 2]++;
+    beatAt = playing && !document.hidden ? t : 0;
     if (!playing || document.hidden) {
       seenAt = 0;
       return;
@@ -1140,13 +1145,16 @@ window.PARTY = (() => {
         .slice(0, 2)
         .map(o => String(o.text).slice(0, 160));
     } catch {}
-    // f: time between pictures (middle, 90%, 99%, longest), slow: share of pictures later than 24 ms, w: our own work per picture, vs: beat of the screen
+    // f: time between pictures (middle, 90%, 99%, longest), slow: share of pictures later than 24 ms, w: our own work per picture, vs: beat of the screen,
+    // b: share of beats of the screen that were fast, at 60, and late, c: size of the picture we draw
     const o = {
       t: Date.now(),
       f: [at(w, 0.5), at(w, 0.9), at(w, 0.99), at(w, 1)],
       slow: +(w.filter(x => x > 24).length / w.length).toFixed(3),
       w: [at(k, 0.5), at(k, 0.9), at(k, 1)],
       vs: +vsync.toFixed(1),
+      b: beats.splice(0, 3, 0, 0, 0).map((v, i, l) => +(v / (l[0] + l[1] + l[2] || 1)).toFixed(3)),
+      c: [$('scene')?.width, $('scene')?.height],
       q: q ? [q.mode, q.level, q.step, q.why] : 0,
       ping: Math.round(n.ping || 0),
       loss: +(n.loss || 0).toFixed(3),

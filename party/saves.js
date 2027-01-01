@@ -346,22 +346,20 @@ const SAVES = (() => {
       try {
         runs = JSON.parse(localStorage.getItem('sunfall.runs') || '[]').slice(0, 8);
       } catch {}
-      await col
-        .doc('report')
-        .set({
-          v: 1,
-          at: Date.now(),
-          device: meta.device,
-          json: JSON.stringify({
-            version: PATHS.VERSION || '25',
-            time: n(city.time),
-            age: city.age,
-            bots: city.botMode,
-            tally: city.tally,
-            top,
-            runs,
-          }).slice(0, 60000),
-        });
+      await col.doc('report').set({
+        v: 1,
+        at: Date.now(),
+        device: meta.device,
+        json: JSON.stringify({
+          version: PATHS.VERSION || '25',
+          time: n(city.time),
+          age: city.age,
+          bots: city.botMode,
+          tally: city.tally,
+          top,
+          runs,
+        }).slice(0, 60000),
+      });
     } catch {}
   }
   setInterval(() => {
