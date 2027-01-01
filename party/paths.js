@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.3 party 0.13',
+  const VERSION = '62.4 party 0.14',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,10 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v62.4 Take the Stairs',
+      ['Nobody can drop off the edge of a roof any more, bots included. Down goes by the stairs.'],
+    ],
     [
       'v62.3 Full Speed',
       ['Screens of 120 show 120 pictures a second again. Less work and heat: Effects, 60.'],

@@ -131,6 +131,7 @@
     });
     b.setAttribute('aria-pressed', !fps.hidden);
     click(z, 'Done', () => (panel.hidden = true));
+    el('p', panel, 'Version ' + PATHS.VERSION);
   }
   const wake = () => {
     try {

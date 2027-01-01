@@ -742,11 +742,11 @@ function walkStairs(s, a, moving) {
   return true;
 }
 
-// What asks for a button: stacked crates up to a low roof, and the edge of a low roof down.
+// What asks for a button: stacked crates up to a low roof. Down goes by the stairs only (owner, v62.4): jumping off the edge
+// was old code and looked like a teleport. Maybe it comes back one day as a relic or a rune.
 function climbTarget(s, a, up) {
   if (a.z < 0) return null;
-  let h = home(a),
-    b;
+  let b;
   if (up === 1 && !a.z) {
     for (let q of s.boxes)
       if (q.count === 2 && D(a, q) < 1.9 && line(s, a, q, q))
@@ -759,16 +759,6 @@ function climbTarget(s, a, up) {
           let r = { x: q.x + x, y: q.y + y, z: 1 };
           if (home(r)?.n === 1 && !home(q)) b = r;
         }
-  } else if (up === -1 && h && a.z === 1 && h.n === 1) {
-    let opts = [
-      [h.x - 0.5, a.y],
-      [h.x + h.w + 0.5, a.y],
-      [a.x, h.y - 0.5],
-      [a.x, h.y + h.h + 0.5],
-    ]
-      .map(([x, y]) => ({ x, y, z: 0 }))
-      .sort((u, v) => D(u, a) - D(v, a));
-    if (D(opts[0], a) < 1.6) b = opts[0];
   }
   return b;
 }

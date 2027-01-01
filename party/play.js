@@ -3659,7 +3659,8 @@ if (false) {
   setInterval(updateMode, 3000);
 }
 // As many pictures as the screen can show: 120 on a fast screen (owner, v62.3). '60' is the choice for less work and heat.
-const PACE = 'sunfall.pace';
+// A new name for the setting: who once chose 60 gets the full speed back, and may choose again.
+const PACE = 'sunfall.pace.2';
 let fluid = true,
   drawnAt = 0,
   beat = 0,
