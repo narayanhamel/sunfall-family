@@ -1154,7 +1154,6 @@ window.PARTY = (() => {
       w: [at(k, 0.5), at(k, 0.9), at(k, 1)],
       vs: +vsync.toFixed(1),
       b: beats.splice(0, 3, 0, 0, 0).map((v, i, l) => +(v / (l[0] + l[1] + l[2] || 1)).toFixed(3)),
-      pace: window.PACER?.on ? 1 : 0,
       c: [$('scene')?.width, $('scene')?.height],
       q: q ? [q.mode, q.level, q.step, q.why] : 0,
       ping: Math.round(n.ping || 0),
@@ -1259,7 +1258,19 @@ window.PARTY = (() => {
     const c = clean(location.hash.slice(1));
     if (c && c !== code) location.reload();
   });
+  // Browsers keep an old page for ten minutes. If there is a newer version, open that one, once.
+  async function newest() {
+    try {
+      const r = await window.fetch('version.txt?' + Date.now(), { cache: 'no-store' }),
+        v = r.ok ? (await r.text()).trim() : '';
+      if (!/^[\d.]{1,8}$/.test(v) || v === window.FAMILY_VERSION || playing) return;
+      if (sessionStorage.getItem(KEY + 'newest') === v) return;
+      sessionStorage.setItem(KEY + 'newest', v);
+      location.replace(location.pathname + '?' + v + location.hash);
+    } catch {}
+  }
   addEventListener('load', () => {
+    newest();
     const c = clean(location.hash.slice(1));
     let begin = '';
     try {

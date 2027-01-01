@@ -3658,19 +3658,18 @@ if (false) {
   updateMode();
   setInterval(updateMode, 3000);
 }
-// A 120 Hz screen would draw everything twice as often. 60 pictures a second is half the work, so half the heat.
+// As many pictures as the screen can show: 120 on a fast screen (owner, v62.3). '60' is the choice for less work and heat.
 const PACE = 'sunfall.pace';
-let fluid = false,
+let fluid = true,
   drawnAt = 0,
   beat = 0,
   vsync = 16.7,
   drawn = 0;
 try {
-  fluid = localStorage.getItem(PACE) === 'max';
+  fluid = localStorage.getItem(PACE) !== '60';
 } catch {}
 function setFluid(v) {
   fluid = !!v;
-  window.PACER?.setFree(fluid);
   try {
     localStorage.setItem(PACE, fluid ? 'max' : '60');
   } catch {}

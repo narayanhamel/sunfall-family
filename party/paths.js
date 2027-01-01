@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.2 party 0.12',
+  const VERSION = '62.3 party 0.13',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -710,16 +710,8 @@ const PATHS = (() => {
   // ---------------------------------------------------------------- patch notes
   const news = [
     [
-      'v62.2 Heartbeat',
-      [
-        'For fast screens (120), such as large tablets: the whole game now has one heartbeat. It asks the screen for a turn only when a new picture is due, not twice as often.',
-      ],
-    ],
-    [
-      'v62.1 Steady',
-      [
-        'Smoother on tablets and phones whose screen switches between 60 and 120 by itself. The game now keeps to an even 60 there too. Before, it sometimes jumped to double speed for a moment, and you felt that as lag.',
-      ],
+      'v62.3 Full Speed',
+      ['Screens of 120 show 120 pictures a second again. Less work and heat: Effects, 60.'],
     ],
     [
       'v62 Stay Alive',
