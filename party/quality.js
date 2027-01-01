@@ -52,7 +52,7 @@ window.QUALITY = (() => {
     apple = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1),
     mem = navigator.deviceMemory || 0,
     cores = navigator.hardwareConcurrency || 0;
-  let S = { mode: 'auto', step: null, no: {}, pace: 1 };
+  let S = { mode: 'auto', step: null, no: {}, pace: 2 };
   try {
     const v = localStorage.getItem(KEY);
     if (v && RANGE[v]) S.mode = v;
@@ -67,12 +67,12 @@ window.QUALITY = (() => {
           gpu: typeof o.gpu === 'string' ? o.gpu : undefined,
           ms: +o.ms || undefined,
         };
-      // Chosen before the pacemaker (v62.2): look again once.
-      if (S.mode === 'auto' && o.pace !== 1) {
+      // Before v62.5 a strong tablet could end up at 30 pictures a second for nothing: look again once.
+      if (S.mode === 'auto' && o.pace !== 2) {
         S.step = null;
         S.no = {};
       }
-      S.pace = 1;
+      S.pace = 2;
     }
   } catch {}
   const save = () => {
@@ -152,7 +152,9 @@ window.QUALITY = (() => {
     idle = 16.7,
     idleAt = 0,
     shownFps = 60,
-    p90 = 16.7;
+    p90 = 16.7,
+    trial = null, // the last step down: did it help?
+    calmUntil = 0;
   const clear = (wait = 1500) => {
     n = 0;
     lastAt = 0;
@@ -218,23 +220,39 @@ window.QUALITY = (() => {
     if (S.mode === 'high') return;
     const cap = STEPS[step].q.cap,
       locked = idle > 29; // a phone that saves its battery shows 30 pictures a second whatever we do
-    // On a screen of 120 the game shows every second picture, so 60. One that comes late then takes 25 ms, not 33: that already stutters.
-    const slow = cap || locked ? 46 : idle < 9.6 ? 21 : 28;
+    // 60 pictures a second is good enough on every screen. Falling short of 120 is no reason to draw less.
+    const slow = cap || locked ? 46 : 28;
+    // A step down that changes nothing is taken back: then the browser or the screen is the reason, not the drawing.
+    if (trial && t - trial.at > 6000) {
+      const { from, was } = trial;
+      trial = null;
+      if (mid <= 20 && sum / m > was * 0.88) {
+        calmUntil = t + 600000;
+        up = 0;
+        go(from, 'no help');
+        return;
+      }
+    }
     if (p90 > slow) {
       good = 0;
       late++;
-      if (step < range()[1] && (late > 1 || mid > 40)) {
+      // The last step is 30 pictures a second: only for a phone that hardly makes more than that.
+      const last = step + 1 >= 6 && mid < 28;
+      if (step < range()[1] && !last && t > calmUntil && !(trial && mid <= 20) && (late > 1 || mid > 40)) {
         // Went up not long ago and it does not hold: not again today.
         if (up && t - up < 45000) {
           S.no[step] = Date.now();
           up = 0;
         }
+        const from = step,
+          was = sum / m;
         go(step + (mid > 45 && step < 4 ? 2 : 1), 'late ' + Math.round(p90));
+        trial = { from, was, at: t };
       }
       return;
     }
     late = 0;
-    if (p90 <= (cap || locked ? 37 : idle < 9.6 ? 18.5 : Math.max(20, idle * 1.35))) {
+    if (p90 <= (cap || locked ? 37 : Math.max(20, idle * 1.35))) {
       good++;
       if (good >= (cap ? 40 : 25) && step > range()[0] && !barred(step - 1)) {
         up = t;

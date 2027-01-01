@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.4 party 0.14',
+  const VERSION = '62.5 party 0.15',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,12 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v62.5 Keep It Sharp',
+      [
+        'The automatic picture quality was too strict on fast screens. It could push a strong tablet down to low quality and 30 pictures a second. Now it only draws less when that really helps.',
+      ],
+    ],
     [
       'v62.4 Take the Stairs',
       ['Nobody can drop off the edge of a roof any more, bots included. Down goes by the stairs.'],
