@@ -13,6 +13,7 @@ ${S}#status>:is(#identity,#xp,#combo,#runProgress,#xpTrack){display:none!importa
 ${S}#runPanel .meter{position:relative;height:22px;margin:0;border:1px solid #0a1016;border-radius:6px;background:#0a1016c9;overflow:hidden;box-shadow:0 0 0 1px #bc9f6866}
 ${S}#runPanel .meter+.meter{height:9px;margin-top:3px;border-radius:4px}
 ${S}#status[data-fight=yes] .meter:first-of-type{box-shadow:0 0 0 1.500px #ff7d5c}
+${S}#status[data-low=yes] #hp{background:linear-gradient(180deg,#ff8a7a 0%,#ff2f22 30%,#c40010 100%);animation:lowHp .55s ease-in-out infinite alternate}${S}#status[data-low=yes] .meter:first-of-type{box-shadow:0 0 0 2px #ff3b2e,0 0 12px 2px #ff2f2299}@keyframes lowHp{to{filter:brightness(1.45)}}@media(prefers-reduced-motion:reduce){${S}#status[data-low=yes] #hp{animation:none}}
 #calmHp{display:none}${S}#calmHp{background:none!important;width:auto;height:auto;box-shadow:none;display:grid;place-items:center;position:absolute;inset:0;font:700 12.5px/1 system-ui;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;font-variant-numeric:tabular-nums}
 #calmWind{display:none}${S}#calmWind{display:block;position:absolute;right:3px;top:3px;z-index:2;width:16px;height:16px;border-radius:50%;background:conic-gradient(#7ff0cd var(--wind,360deg),#0c1a20 0);box-shadow:0 0 0 1px #06100ecc;opacity:.55}#calmWind[hidden]{display:none!important}#calmWind::after{content:'';position:absolute;inset:3px;border-radius:50%;background:#0c2a26}
 #calmWind.ready{opacity:1}#calmWind.on{animation:calmWind .7s ease-in-out infinite alternate;opacity:1}@keyframes calmWind{to{box-shadow:0 0 0 1px #06100ecc,0 0 10px 3px #7ff0cd}}
@@ -45,6 +46,7 @@ let slow=0,was='';
 function frame(t){requestAnimationFrame(frame);if(t-slow<90||!playing||!s?.sun||!p)return;slow=t;try{
  const T=s.time,a=Math.max(0,Math.ceil(p.hp))+' / '+C.maxHP(p);if(text.textContent!==a)text.textContent=a;
  const left=Math.max(0,(p.recCD||0)-T);wind.style.setProperty('--wind',Math.round(360*(1-Math.min(1,left/(p.survival===1?6:30))))+'deg');wind.className=p.wind?'on':left<=0?'ready':'';wind.hidden=!C.survival[p.survival];wind.title=p.survival===1?'Rally: your next kill heals you':'Second Wind: heals you when you drop low';
+ const low=p.hp>0&&p.hp<BUILDS.LOW*C.maxHP(p)?'yes':'';if($('status').dataset.low!==low)$('status').dataset.low=low;
  const fight=p.combatUntil>T&&p.hp>0?'yes':'';if($('status').dataset.fight!==fight)$('status').dataset.fight=fight;
  // Only what changes how you should play right now, two at most.
  const now=[['Frozen',p.frozenUntil],['Rooted',p.root],['Poison',p.poison?.end],['Half healing',p.hunted],['Slowed',Math.max(p.slow||0,p.chill||0)],['Veiled',p.veil],['Guard',p.guard],['Ward '+(p.ward||0),p.ward>0?p.wardEnd:0]].filter(q=>q[1]>T).slice(0,2).map(q=>q[0]).join('|');

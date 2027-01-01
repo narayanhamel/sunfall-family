@@ -37,7 +37,7 @@ body[data-built=yes] :is(#hallBook,#shopPane .wares){display:none!important}body
 #pad button b{position:absolute;inset:0;display:grid;place-items:center;font:700 19px system-ui;text-shadow:0 1px 4px #000,0 0 6px #000;pointer-events:none}
 #pad button span{position:absolute;inset:auto 0 0;padding:1px 0 9px;background:#050911c9;font:700 9px/1.05 system-ui;letter-spacing:-.2px;pointer-events:none}
 #pad button i.pips{position:absolute;top:4px;left:0;right:0;font:700 10px/1 system-ui;font-style:normal;color:#ffd876;text-shadow:0 1px 2px #000;letter-spacing:1px;text-align:center;pointer-events:none}
-#pad button.held{outline:3px solid #fff4bf;filter:brightness(1.25)}#pad button.dry{filter:saturate(.4) brightness(.75)}
+#pad button.help{border-color:#8dffc6;animation:padHelp .55s ease-in-out infinite alternate}@keyframes padHelp{from{box-shadow:0 0 0 1px #8dffc6,0 0 7px #43e89a88;filter:brightness(1.05)}to{box-shadow:0 0 0 4px #8dffc6,0 0 24px 7px #43e89a;filter:brightness(1.5)}}@media(prefers-reduced-motion:reduce){#pad button.help{animation:none;box-shadow:0 0 0 3px #8dffc6,0 0 16px 4px #43e89a}}#pad button.held{outline:3px solid #fff4bf;filter:brightness(1.25)}#pad button.dry{filter:saturate(.4) brightness(.75)}
 @media(max-width:720px) and (orientation:portrait){body[data-built=yes] #market{bottom:calc(258px + env(safe-area-inset-bottom))!important;left:12px!important;right:auto!important;transform:none!important;width:min(300px,calc(100vw - 24px))}body[data-left=yes][data-built=yes] #market{left:auto!important;right:12px!important}}#runeSteps{position:absolute;left:50%;transform:translateX(-50%);top:calc(168px + env(safe-area-inset-top));font-size:12px;min-height:40px;pointer-events:auto;z-index:6}body[data-built=yes] #wrath{display:none!important}#pad button.wrathKey{border:0!important}#pad button.wrathKey span{font-size:10px;color:#ffe9b0}#pad button.primed{border-color:#fff6cf;box-shadow:0 0 0 3px #ffe28acc,0 0 22px #ffe9a8,0 4px 12px #0008;animation:primed .5s ease-in-out infinite alternate}@keyframes primed{to{box-shadow:0 0 0 5px #fff1bccc,0 0 30px #fff3c8,0 4px 12px #0008}}@media(prefers-reduced-motion:reduce){#pad button.primed{animation:none}}#pad button.lockon{border-color:#ff8d6b;box-shadow:0 0 14px #ff6a3f99,0 4px 12px #0008}
 body[data-god=yes] #pad button{border-color:#ffe28a;box-shadow:0 0 16px #ffb03c99,inset 0 0 12px #ffcf6266}
 #buildBar{width:min(560px,96%);margin:8px auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#buildBar p{grid-column:1/-1;margin:0;font-size:13px;color:#d9e0dd;text-align:center}
@@ -266,18 +266,23 @@ function state(id){
  if(typeof id==='number')return {end:id===3?p.cd[4]:id===8?p.runeCD?.[4]||0:p.cd[id-3],mana:id===3||id===8?0:C.skillMana(p,id-3)};
  const q=book[id],a=C.runeReady?C.runeReady(p,id):0;return {end:a||0,mana:q?.mana||0}
 }
+// v62: low on health, the button that heals you lights up when it is ready. The Knight's Guard does not heal.
+const heals=id=>id===5?p.c!==1:id==='mending'||id==='radiance',LOW=.35;let helpFrom=null,helpTo=0;
+// How long a heal stood ready while you were low, up to the moment you fell (for the line on the death card).
+const unhealed=()=>helpFrom!=null&&s.time-helpTo<1?helpTo-helpFrom:0;
 // Buttons that pop a marked target light up when the target is ready for it.
 const pops=id=>id===4||['pierce','powershot','ricochet','spear'].includes(id)||id==='fireball'&&(C.runeTier?.(p)||0)>=2;
 function paint(){
  const prey=s.players.find(a=>a.id===p.focus&&a.hp>0),primed=!!prey&&!!C.marked&&C.marked(p,prey,s.time)===2;
- const tier=C.runeTier?C.runeTier(p):0;
+ const tier=C.runeTier?C.runeTier(p):0,low=p.hp>0&&p.hp<LOW*C.maxHP(p);let help=false;
  for(const n of nodes){
   const {end,mana,n:charges}=state(n.id),left=Math.max(0,end-s.time);
   if(left>0){if(!n.full||left>n.full)n.full=left}else n.full=0;
-  const text=left>0?left<1?left.toFixed(1):Math.ceil(left)+'':p.mp<mana?'MP':'',pc=n.full?(100*left/n.full).toFixed(0)+'%':'0%',stars=typeof n.id==='string'&&n.id!=='target'?'★'.repeat(n.id==='wrath'?0:p.lit?C.runeTier(p,n.id):tier):charges!=null?'●'.repeat(charges)+'○'.repeat(Math.max(0,3-charges)):'',glow=primed&&left<=0&&p.mp>=mana&&pops(n.id),sig=text+pc+stars+glow+(n.id==='target'&&engaged!=null);
-  if(sig===n.last)continue;n.last=sig;n.num.textContent=text;n.cd.style.setProperty('--cd',pc);n.pips.textContent=stars;n.b.classList.toggle('primed',glow||n.id==='wrath'&&left<=0);n.b.classList.toggle('dry',!left&&p.mp<mana);
+  const text=left>0?left<1?left.toFixed(1):Math.ceil(left)+'':p.mp<mana?'MP':'',pc=n.full?(100*left/n.full).toFixed(0)+'%':'0%',stars=typeof n.id==='string'&&n.id!=='target'?'★'.repeat(n.id==='wrath'?0:p.lit?C.runeTier(p,n.id):tier):charges!=null?'●'.repeat(charges)+'○'.repeat(Math.max(0,3-charges)):'',glow=primed&&left<=0&&p.mp>=mana&&pops(n.id),aid=low&&left<=0&&p.mp>=mana&&heals(n.id),sig=text+pc+stars+glow+aid+(n.id==='target'&&engaged!=null);
+  help||=aid;if(sig===n.last)continue;n.last=sig;n.b.classList.toggle('help',aid);n.num.textContent=text;n.cd.style.setProperty('--cd',pc);n.pips.textContent=stars;n.b.classList.toggle('primed',glow||n.id==='wrath'&&left<=0);n.b.classList.toggle('dry',!left&&p.mp<mana);
   if(n.id==='target')n.b.classList.toggle('lockon',engaged!=null)
  }
+ if(p.hp>0){if(help){helpFrom??=s.time;helpTo=s.time}else helpFrom=null}
 }
 
 // ---------------------------------------------------------------- controls dialog
@@ -325,6 +330,6 @@ function frame(t=0){
  steps.hidden=mode!==2;if(mode===2){const t='Runes · '+['start','5 kills','15 kills','Ascended'][C.runeTier(p)];if(steps.textContent!==t)steps.textContent=t}
  const tier=C.runeTier?C.runeTier(p):0;if(tier>tierWas&&!p.lit&&typeof LEGACY!=='undefined'&&LEGACY.toast)LEGACY.toast(['5 kills','15 kills','Ascended'][tier-1],tier===1&&p.runes[2]?book[p.runes[2]].name+' is awake':'Your runes grew stronger',(tier===1&&p.runes[2]?p.runes.slice(0,2):p.runes).map(id=>book[id]?.tiers[tier-1]).join(' · '));tierWas=tier
 }
-function start(){waiting=null;engaged=null;restUntil=-9;struckAt=s.time;padKey='';tierWas=C.runeTier?C.runeTier(p):0}
-return {route,setRoute,mergeRoutes,repaint(){padKey='';barKey='';if(dialog.open)paintRunes()},reload(){load();loadSchool();padKey='';barKey=''},set,comrade,ahead,meet,bag,icon,chosen,school,named:named_,built,auto,cast,key,tapWorld,frame,start,openRunes,openControls,engage,get engaged(){return engaged},get prefs(){return prefs}}
+function start(){waiting=null;helpFrom=null;engaged=null;restUntil=-9;struckAt=s.time;padKey='';tierWas=C.runeTier?C.runeTier(p):0}
+return {unhealed,LOW,route,setRoute,mergeRoutes,repaint(){padKey='';barKey='';if(dialog.open)paintRunes()},reload(){load();loadSchool();padKey='';barKey=''},set,comrade,ahead,meet,bag,icon,chosen,school,named:named_,built,auto,cast,key,tapWorld,frame,start,openRunes,openControls,engage,get engaged(){return engaged},get prefs(){return prefs}}
 })();

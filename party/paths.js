@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS=(()=>{
-const VERSION='61.0 party 0.9',L=LEGACY.data,make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(parent,...kids)=>{parent.append(...kids);return parent};
+const VERSION='62.0 party 0.10',L=LEGACY.data,make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e},put=(parent,...kids)=>{parent.append(...kids);return parent};
 const LIVES='sunfall.lives.1',AUTO='sunfall.auto.1',OLD='sunfall.safety.1',TAB=(()=>{const fresh=Math.random().toString(36).slice(2,10);try{const k='sunfall.tab',v=sessionStorage.getItem(k)||fresh;sessionStorage.setItem(k,v);return v}catch{return fresh}})();
 // Two places per class: the life you play (auto, written all the time) and one you put aside (lives).
 // Always read fresh, so two open tabs cannot both continue one.
@@ -234,7 +234,10 @@ function stats(){
 }
 
 // ---------------------------------------------------------------- patch notes
-const news=[['v61 Up There',[
+const news=[['v62 Stay Alive',[
+ 'Low on health (below 35%) your healing button lights up green as soon as it is ready. Your health bar turns bright red at the same moment: time to get out.',
+ 'For new players there is one line on the death card about what went wrong: your heal was still ready, or you fought three or more at once. It stops at hero level 10 or after two hours, and you can switch it in Settings.']],
+['v61 Up There',[
  'You now see people on the roofs and skywalks above you, with their spells and their blows. Their name, health and light stay hidden until you are on the same floor.',
  'The picture adjusts itself: when it stutters, the game draws a bit less decoration. You can also choose it yourself: Settings, Picture.',
  'Big fights cost much less work. On a large tablet and on fast screens small stutters are noticed sooner. The game still runs at 60.']],

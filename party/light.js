@@ -314,6 +314,9 @@ const TIPS='sunfall.tips';
 function tipsOn(){let v=null;try{v=localStorage.getItem(TIPS)}catch{}if(v==='on'||v==='off')return v==='on';return Math.max(...[0,1,2].map(c=>rank(heroXP(c)).level))<10&&allDeeds(loadDeeds()).time<7200}
 function tipsSet(on){try{localStorage.setItem(TIPS,on?'on':'off')}catch{}}
 function arrowTip(foe){const [n,hit]=foe?.c===2&&p.arrows?.[foe.id]||[0,0];return n>=5&&hit/n>=.6?hit+' of '+foe.name+"'s "+n+' arrows hit you. Turn quickly and he misses.':''}
+// v62: what somebody next to you would say. One line, the most useful one first.
+function healTip(){return BUILDS.unhealed()>=1?'Your heal was ready when you fell. Low on health, its button lights up: press it.':''}
+function crowdTip(){if(p.ruled>0)return '';const n=new Set((p.recent||[]).filter(h=>s.time-h.time<=5).map(h=>h.name)).size;return n>=3?n+' fighters hit you in your last 5 seconds. Leave when a second one joins.':''}
 function fallen(){
  life('died');const art=el('article'),n=p.lost||0,by=p.slain?.by||p.killer;readyAt=performance.now()+Math.max(1.5,(p.dead||0)-s.time)*1000;
  // What beat you, so you can try it yourself.
@@ -324,7 +327,7 @@ function fallen(){
  put(art,tiles([[n,'light lost'],[d.kills||0,d.kills===1?'kill':'kills'],[clock(s.time-p.born),'alive'],d.gods&&[d.gods+'×','god'],d.gods&&[clock(d.godTime||0),'as god'],d.gods&&[d.godKills||0,'kills as god']]),how(d)||'');
  put(art,xpLine(p.c,Math.round(lifeXP)));
  const news=[['kills','kills'],['gods','times god'],['godKills','kills as god']].filter(([k])=>beaten[k]).map(([k,x])=>beaten[k]+' '+x);if(beaten.godTime)news.push(clock(beaten.godTime)+' as god');beaten={};if(news.length)put(art,el('p','gain','Your best life yet: '+news.join(' · ')));
- if(foe){art.children[0].after(banner(foe));const t=tipsOn()&&arrowTip(foe);if(t)art.children[1].after(el('p','gain tip',t))}
+ if(foe){art.children[0].after(banner(foe));}const tip=tipsOn()&&(healTip()||crowdTip()||foe&&arrowTip(foe));if(tip)art.children[foe?1:0].after(el('p','gain tip',tip));
  if(n)put(art,el('p','',(by&&!foe?by+' killed you. ':'')+p.left+' light '+(p.left===1?'lies':'lie')+' on the ground, the rest goes back to the city.'));else put(art,el('p','',(by&&!foe?by+' killed you. ':'')+'You carried no light, so you lost nothing.'));
  if(innerHeight>520)put(art,el('p','','Best of this visit: '+(p.tally?.best||0)+' light'));
  if(god){if(innerHeight>520){for(const by of ['secs','light']){const l=boardList(3,by);if(l)put(art,l)}}else{const b=load().board,q=b[0],m=b.findIndex(q=>q.me);if(q)put(art,el('p','','Longest reign: '+(q.me?'you':q.name)+' '+clock(q.secs)+(m>0?' · yours: '+clock(b[m].secs)+', place '+(m+1):'')))}}
