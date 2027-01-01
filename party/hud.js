@@ -1,12 +1,26 @@
 'use strict';
 // HUD v48: the calm screen of Last Light. One row top left (health with the number in it, menu, map, bag, settings),
 // one line at the top for gods, small quiet arrows at the edge. Icons are drawn here by code.
-window.CALM=(()=>{
-if(typeof LIGHT==='undefined')return;
-const el=(t,c)=>{const n=document.createElement(t);if(c)n.className=c;return n};
-const svg=d=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#f4e3bb' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`)}")`;
-const I={menu:svg("<path d='M4 7h16M4 12h16M4 17h16'/>"),map:svg("<path d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'/>"),bag:svg("<path d='M6 20V10a6 6 0 0 1 12 0v10zM9 5a3 3 0 0 1 6 0M9 20v-6h6v6M9 10h6'/>"),gear:svg("<circle cx='12' cy='12' r='3.200'/><path d='M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200'/>")};
-const css=el('style'),S='body[data-sun=yes] ';css.textContent=`
+window.CALM = (() => {
+  if (typeof LIGHT === 'undefined') return;
+  const el = (t, c) => {
+    const n = document.createElement(t);
+    if (c) n.className = c;
+    return n;
+  };
+  const svg = d =>
+    `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#f4e3bb' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>`)}")`;
+  const I = {
+    menu: svg("<path d='M4 7h16M4 12h16M4 17h16'/>"),
+    map: svg("<path d='M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14'/>"),
+    bag: svg("<path d='M6 20V10a6 6 0 0 1 12 0v10zM9 5a3 3 0 0 1 6 0M9 20v-6h6v6M9 10h6'/>"),
+    gear: svg(
+      "<circle cx='12' cy='12' r='3.200'/><path d='M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200'/>",
+    ),
+  };
+  const css = el('style'),
+    S = 'body[data-sun=yes] ';
+  css.textContent = `
 ${S}#runPanel{display:flex!important;flex-direction:row;align-items:flex-start;gap:5px;margin:0}
 ${S}#runPanel #status{position:relative;width:168px;box-sizing:border-box;padding:0;border:0;background:none;box-shadow:none}
 ${S}#status>:is(#identity,#xp,#combo,#runProgress,#xpTrack){display:none!important}
@@ -39,27 +53,131 @@ ${S}#sunCompass{opacity:.8}
 ${S}#fxFps{top:auto!important;bottom:4px;opacity:.6;font-size:10px!important}
 @media(max-width:720px) and (orientation:portrait){${S}#runPanel #status{width:min(168px,40vw)}${S}:is(#bossBar,#omen){top:calc(62px + env(safe-area-inset-top));max-width:52vw;left:calc(8px + env(safe-area-inset-left))!important;transform:none}${S}#omen.in{animation:none}${S}#warCall{top:calc(94px + env(safe-area-inset-top))!important;left:8px!important;transform:none!important;max-width:60vw}${S}#sunBar{top:calc(50px + env(safe-area-inset-top))}${S}#pathReady{top:calc(150px + env(safe-area-inset-top))!important;right:6px!important}}
 @media(min-width:1000px) and (min-height:600px){${S}:is(#bossBar,#omen,#warCall){left:50%!important}${S}#pathReady{top:calc(6px + env(safe-area-inset-top))!important;right:calc(160px + env(safe-area-inset-right))!important}${S}#runPanel #status{width:230px}${S}#runPanel .meter{height:26px}${S}#calmHp{font-size:14px}${S}#calmWind{width:20px;height:20px}${S}#calmFx{top:44px;font-size:13px}${S}#runPanel :is(#leave,#mapButton,#bagButton,#fxButton){width:42px;height:42px;background-size:24px}${S}#bossBar{font-size:14px}${S}#omen b{font-size:18px}${S}#omen.mine b{font-size:24px}${S}#omen.mine span{font-size:14px}}
-@media(prefers-reduced-motion:reduce){#calmWind.on{animation:none}}`;document.head.append(css);
-const hpBox=$('hp').parentElement,text=el('div'),wind=el('i'),fx=el('div');text.id='calmHp';wind.id='calmWind';fx.id='calmFx';hpBox.append(text,wind);$('status').append(fx);wind.title='Second Wind: heals you when you drop low';
-$('leave').setAttribute('aria-label','Menu');$('mapButton').setAttribute('aria-label','Map');$('bagButton').setAttribute('aria-label','Bag');
-let slow=0,was='';
-function frame(t){requestAnimationFrame(frame);if(t-slow<90||!playing||!s?.sun||!p)return;slow=t;try{
- const T=s.time,a=Math.max(0,Math.ceil(p.hp))+' / '+C.maxHP(p);if(text.textContent!==a)text.textContent=a;
- const left=Math.max(0,(p.recCD||0)-T);wind.style.setProperty('--wind',Math.round(360*(1-Math.min(1,left/(p.survival===1?6:30))))+'deg');wind.className=p.wind?'on':left<=0?'ready':'';wind.hidden=!C.survival[p.survival];wind.title=p.survival===1?'Rally: your next kill heals you':'Second Wind: heals you when you drop low';
- const low=p.hp>0&&p.hp<BUILDS.LOW*C.maxHP(p)?'yes':'';if($('status').dataset.low!==low)$('status').dataset.low=low;
- const fight=p.combatUntil>T&&p.hp>0?'yes':'';if($('status').dataset.fight!==fight)$('status').dataset.fight=fight;
- // Only what changes how you should play right now, two at most.
- const now=[['Frozen',p.frozenUntil],['Rooted',p.root],['Poison',p.poison?.end],['Half healing',p.hunted],['Slowed',Math.max(p.slow||0,p.chill||0)],['Veiled',p.veil],['Guard',p.guard],['Ward '+(p.ward||0),p.ward>0?p.wardEnd:0]].filter(q=>q[1]>T).slice(0,2).map(q=>q[0]).join('|');
- if(now!==was){was=now;fx.replaceChildren(...(now?now.split('|').map((x,i)=>{const n=el('i');n.textContent=(i?'· ':'')+x;return n}):[]))}
- const news=$('omen')&&!$('omen').hidden?'yes':'';if((document.body.dataset.news||'')!==news)document.body.dataset.news=news
-}catch(e){if(typeof oops==='function')oops(e,'calm')}}
-requestAnimationFrame(frame);
-// Fullscreen and sideways at the first touch. A browser only allows it after a touch, never by itself.
-const KEY='sunfall.auto.full',auto=()=>{try{return localStorage.getItem(KEY)!=='off'}catch{return true}},full=()=>!!(document.fullscreenElement||document.webkitFullscreenElement),touch=()=>matchMedia('(pointer:coarse)').matches;
-async function sideways(){try{await screen.orientation?.lock?.('landscape')}catch{}}
-async function wide(){if(full())return sideways();const r=document.documentElement,f=r.requestFullscreen||r.webkitRequestFullscreen;if(!f)return;try{await f.call(r,{navigationUI:'hide'});await sideways()}catch{}}
-let tried=false;
-addEventListener('click',e=>{if(tried||!touch()||!auto()||e.target.closest?.('input,select,textarea,a'))return;tried=true;if(e.target.closest?.('.wide,#screenGame,#screenMenu'))return;if(!full())wide()},true);
-for(const n of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(n,()=>{if(full()&&touch()&&auto())sideways()});
-return {auto,wide,full,setAuto(v){try{localStorage.setItem(KEY,v?'':'off')}catch{}if(!v)try{screen.orientation?.unlock?.()}catch{}}}
+@media(prefers-reduced-motion:reduce){#calmWind.on{animation:none}}`;
+  document.head.append(css);
+  const hpBox = $('hp').parentElement,
+    text = el('div'),
+    wind = el('i'),
+    fx = el('div');
+  text.id = 'calmHp';
+  wind.id = 'calmWind';
+  fx.id = 'calmFx';
+  hpBox.append(text, wind);
+  $('status').append(fx);
+  wind.title = 'Second Wind: heals you when you drop low';
+  $('leave').setAttribute('aria-label', 'Menu');
+  $('mapButton').setAttribute('aria-label', 'Map');
+  $('bagButton').setAttribute('aria-label', 'Bag');
+  let slow = 0,
+    was = '';
+  function frame(t) {
+    requestAnimationFrame(frame);
+    if (t - slow < 90 || !playing || !s?.sun || !p) return;
+    slow = t;
+    try {
+      const T = s.time,
+        a = Math.max(0, Math.ceil(p.hp)) + ' / ' + C.maxHP(p);
+      if (text.textContent !== a) text.textContent = a;
+      const left = Math.max(0, (p.recCD || 0) - T);
+      wind.style.setProperty(
+        '--wind',
+        Math.round(360 * (1 - Math.min(1, left / (p.survival === 1 ? 6 : 30)))) + 'deg',
+      );
+      wind.className = p.wind ? 'on' : left <= 0 ? 'ready' : '';
+      wind.hidden = !C.survival[p.survival];
+      wind.title =
+        p.survival === 1 ? 'Rally: your next kill heals you' : 'Second Wind: heals you when you drop low';
+      const low = p.hp > 0 && p.hp < BUILDS.LOW * C.maxHP(p) ? 'yes' : '';
+      if ($('status').dataset.low !== low) $('status').dataset.low = low;
+      const fight = p.combatUntil > T && p.hp > 0 ? 'yes' : '';
+      if ($('status').dataset.fight !== fight) $('status').dataset.fight = fight;
+      // Only what changes how you should play right now, two at most.
+      const now = [
+        ['Frozen', p.frozenUntil],
+        ['Rooted', p.root],
+        ['Poison', p.poison?.end],
+        ['Half healing', p.hunted],
+        ['Slowed', Math.max(p.slow || 0, p.chill || 0)],
+        ['Veiled', p.veil],
+        ['Guard', p.guard],
+        ['Ward ' + (p.ward || 0), p.ward > 0 ? p.wardEnd : 0],
+      ]
+        .filter(q => q[1] > T)
+        .slice(0, 2)
+        .map(q => q[0])
+        .join('|');
+      if (now !== was) {
+        was = now;
+        fx.replaceChildren(
+          ...(now
+            ? now.split('|').map((x, i) => {
+                const n = el('i');
+                n.textContent = (i ? '· ' : '') + x;
+                return n;
+              })
+            : []),
+        );
+      }
+      const news = $('omen') && !$('omen').hidden ? 'yes' : '';
+      if ((document.body.dataset.news || '') !== news) document.body.dataset.news = news;
+    } catch (e) {
+      if (typeof oops === 'function') oops(e, 'calm');
+    }
+  }
+  requestAnimationFrame(frame);
+  // Fullscreen and sideways at the first touch. A browser only allows it after a touch, never by itself.
+  const KEY = 'sunfall.auto.full',
+    auto = () => {
+      try {
+        return localStorage.getItem(KEY) !== 'off';
+      } catch {
+        return true;
+      }
+    },
+    full = () => !!(document.fullscreenElement || document.webkitFullscreenElement),
+    touch = () => matchMedia('(pointer:coarse)').matches;
+  async function sideways() {
+    try {
+      await screen.orientation?.lock?.('landscape');
+    } catch {}
+  }
+  async function wide() {
+    if (full()) return sideways();
+    const r = document.documentElement,
+      f = r.requestFullscreen || r.webkitRequestFullscreen;
+    if (!f) return;
+    try {
+      await f.call(r, { navigationUI: 'hide' });
+      await sideways();
+    } catch {}
+  }
+  let tried = false;
+  addEventListener(
+    'click',
+    e => {
+      if (tried || !touch() || !auto() || e.target.closest?.('input,select,textarea,a')) return;
+      tried = true;
+      if (e.target.closest?.('.wide,#screenGame,#screenMenu')) return;
+      if (!full()) wide();
+    },
+    true,
+  );
+  for (const n of ['fullscreenchange', 'webkitfullscreenchange'])
+    document.addEventListener(n, () => {
+      if (full() && touch() && auto()) sideways();
+    });
+  return {
+    auto,
+    wide,
+    full,
+    setAuto(v) {
+      try {
+        localStorage.setItem(KEY, v ? '' : 'off');
+      } catch {}
+      if (!v)
+        try {
+          screen.orientation?.unlock?.();
+        } catch {}
+    },
+  };
 })();
