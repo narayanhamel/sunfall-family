@@ -3670,6 +3670,7 @@ try {
 } catch {}
 function setFluid(v) {
   fluid = !!v;
+  window.PACER?.setFree(fluid);
   try {
     localStorage.setItem(PACE, fluid ? 'max' : '60');
   } catch {}

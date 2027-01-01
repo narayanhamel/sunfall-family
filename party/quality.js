@@ -52,7 +52,7 @@ window.QUALITY = (() => {
     apple = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1),
     mem = navigator.deviceMemory || 0,
     cores = navigator.hardwareConcurrency || 0;
-  let S = { mode: 'auto', step: null, no: {} };
+  let S = { mode: 'auto', step: null, no: {}, pace: 1 };
   try {
     const v = localStorage.getItem(KEY);
     if (v && RANGE[v]) S.mode = v;
@@ -67,6 +67,12 @@ window.QUALITY = (() => {
           gpu: typeof o.gpu === 'string' ? o.gpu : undefined,
           ms: +o.ms || undefined,
         };
+      // Chosen before the pacemaker (v62.2): look again once.
+      if (S.mode === 'auto' && o.pace !== 1) {
+        S.step = null;
+        S.no = {};
+      }
+      S.pace = 1;
     }
   } catch {}
   const save = () => {

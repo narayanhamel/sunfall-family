@@ -1154,6 +1154,7 @@ window.PARTY = (() => {
       w: [at(k, 0.5), at(k, 0.9), at(k, 1)],
       vs: +vsync.toFixed(1),
       b: beats.splice(0, 3, 0, 0, 0).map((v, i, l) => +(v / (l[0] + l[1] + l[2] || 1)).toFixed(3)),
+      pace: window.PACER?.on ? 1 : 0,
       c: [$('scene')?.width, $('scene')?.height],
       q: q ? [q.mode, q.level, q.step, q.why] : 0,
       ping: Math.round(n.ping || 0),

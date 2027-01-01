@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.1 party 0.11',
+  const VERSION = '62.2 party 0.11',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,12 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v62.2 Heartbeat',
+      [
+        'For fast screens (120), such as large tablets: the whole game now has one heartbeat. It asks the screen for a turn only when a new picture is due, not twice as often.',
+      ],
+    ],
     [
       'v62.1 Steady',
       [
