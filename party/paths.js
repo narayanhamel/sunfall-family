@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.5 party 0.15',
+  const VERSION = '62.6 party 0.16',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,12 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v62.6 Light Brush',
+      [
+        'Up in the city the game paints up to half as much per picture, and it looks the same. You notice it most on large tablets, near the water and on the roofs.',
+      ],
+    ],
     [
       'v62.5 Keep It Sharp',
       [

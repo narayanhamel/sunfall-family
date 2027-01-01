@@ -183,7 +183,8 @@ window.QUALITY = (() => {
     if (!on) {
       if (!document.hidden && idleAt && t - idleAt < 200) idle += (t - idleAt - idle) * 0.04;
       idleAt = t;
-      if (rest < t + 2400) clear(2500);
+      // The first seconds of a game say nothing: everything is still being loaded.
+      if (rest < t + 7900) clear(8000);
       return;
     }
     idleAt = 0;

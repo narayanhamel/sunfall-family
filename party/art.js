@@ -145,12 +145,30 @@ function artWater() {
   }
   return waterLayer;
 }
+// Only where you see it: the ground of the city is solid, so the strips outside it are enough. They reach a little under the ground.
+// Before v62.6 the sea was painted over the whole screen first, a full picture of work for nothing on a large tablet.
+function seaAround(left, right, up, bottom) {
+  const under = 4,
+    W = 1472 - under,
+    H = 1344 - under;
+  if (left < under) seaFill(left, Math.min(right, under), up, bottom);
+  if (right > W) seaFill(Math.max(left, W), right, up, bottom);
+  if (up < under) seaFill(left, right, up, Math.min(bottom, under));
+  if (bottom > H) seaFill(left, right, Math.max(up, H), bottom);
+}
 function seaFill(left, right, up, bottom) {
   if (!materialReady) return;
-  const tile = artWater();
+  const tile = artWater(),
+    k = tile.width / SEA_TILE;
   for (let y = Math.floor(up / SEA_TILE) * SEA_TILE; y < bottom; y += SEA_TILE)
-    for (let x = Math.floor(left / SEA_TILE) * SEA_TILE; x < right; x += SEA_TILE)
-      g.drawImage(tile, x, y, SEA_TILE, SEA_TILE);
+    for (let x = Math.floor(left / SEA_TILE) * SEA_TILE; x < right; x += SEA_TILE) {
+      // The part of this tile inside the strip, on whole points of the tile.
+      const x0 = Math.max(0, Math.floor((left - x) * k) - 1),
+        y0 = Math.max(0, Math.floor((up - y) * k) - 1),
+        w = Math.min(tile.width, Math.ceil((right - x) * k) + 1) - x0,
+        h = Math.min(tile.height, Math.ceil((bottom - y) * k) + 1) - y0;
+      if (w > 0 && h > 0) g.drawImage(tile, x0, y0, w, h, x + x0 / k, y + y0 / k, w / k, h / k);
+    }
 }
 // The owner's painted city objects: city.webp, 5 x 4 cells. Until it is loaded the drawn ones stand in.
 const CITY = [
@@ -6241,7 +6259,9 @@ function paintFrame(s, p) {
       fxOn() && SFX.light ? 700000 : fxOn() && SFX.lean ? 1000000 : 1500000,
       lever()?.px || 1e9,
     ),
-    density = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(pixels / (w * h))));
+    // Large screens: below high quality the picture may be a little less sharp than the screen, otherwise a lower level changes nothing there.
+    least = { medium: 0.85, low: 0.7 }[typeof QUALITY !== 'undefined' ? QUALITY.level : ''] || 1,
+    density = Math.max(least, Math.min(devicePixelRatio || 1, 2, Math.sqrt(pixels / (w * h))));
   const width = Math.round(w * density),
     height = Math.round(h * density);
   if (c.width !== width || c.height !== height) {
@@ -6266,14 +6286,18 @@ function paintFrame(s, p) {
   const visible = (x, y, r) => x + r >= left && x - r <= right && y + r >= up && y - r <= bottom;
   if (!bg) ground();
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = p.z < 0 ? '#09101e' : '#135967';
-  g.fillRect(0, 0, width, height);
+  // Ground and sea together cover the whole screen, so a colour under them is only needed until they are painted.
+  const covered = p.z >= 0 && materialReady;
+  if (!covered) {
+    g.fillStyle = p.z < 0 ? '#09101e' : '#135967';
+    g.fillRect(0, 0, width, height);
+  }
   g.setTransform(zoom * sx, 0, 0, zoom * sy, ox * sx, oy * sy);
   g.imageSmoothingEnabled = true;
   const fx3 = fxOn() && SFX.begin(s, p, zoom, ox, oy, w, h);
   if (p.z < 0) below(s, p, visible);
   else {
-    if (left < 0 || right > 1472 || up < 0 || bottom > 1344) seaFill(left, right, up, bottom);
+    seaAround(left, right, up, bottom);
     if (!materialReady && (left < 0 || right > 1472 || up < 0 || bottom > 1344))
       for (let i = 0; i < 1250; i++) {
         let x = ((i * 163) % 3200) - 800,
