@@ -59,9 +59,13 @@ export class Lobby extends DurableObject {
       }),
     );
   }
-  play(region, not) {
+  // want: the city with the best ping for this page. It gets it, unless somebody else just took the last places.
+  play(region, not, want) {
     const { people, active } = this.view(),
-      code = choose(lines(region, people, active), people, not);
+      code =
+        want && this.all.has(want) && !not.includes(want) && people(want) < FULL
+          ? want
+          : choose(lines(region, people, active), people, not);
     if (code) this.coming.push({ code, until: Date.now() + 25e3 });
     return { code, n: code ? this.all.get(code)?.n || 0 : 0 };
   }

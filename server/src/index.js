@@ -130,7 +130,13 @@ export default {
         });
       if (path === '/play') {
         const r = REGIONS[url.searchParams.get('region')] ? url.searchParams.get('region') : near(request.cf);
-        return json(await lobby(env).play(r, (url.searchParams.get('not') || '').split(',').slice(0, 30)));
+        return json(
+          await lobby(env).play(
+            r,
+            (url.searchParams.get('not') || '').split(',').slice(0, 30),
+            url.searchParams.get('want'),
+          ),
+        );
       }
       if (path === '/relay') return json({ iceServers: await ice(env) });
       if (request.method === 'POST') return await account(path, request, env);
