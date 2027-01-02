@@ -4,6 +4,8 @@ import { REGIONS, nameOf, FULL, about } from './lines.js';
 export { City } from './city.js';
 export { Lobby } from './lobby.js';
 export { Player } from './player.js';
+export { Board } from './board.js';
+import { goodRank } from './board.js';
 
 const CORS = {
     'Access-Control-Allow-Origin': '*',
@@ -19,6 +21,9 @@ const CORS = {
       .slice(0, 14);
 const lobby = env => env.LOBBY.get(env.LOBBY.idFromName('all')),
   player = (env, name) => env.PLAYER.get(env.PLAYER.idFromName(name.toLowerCase()));
+const board = env => env.BOARD.get(env.BOARD.idFromName('all'));
+// Who may read what players told us: these names, and only with their own login.
+const DESK = ['narayan'];
 const near = cf => (['NA', 'SA', 'OC'].includes(cf?.continent) ? 'US' : 'EU');
 
 const where = cf => ({ lat: Number(cf?.latitude) || null, lon: Number(cf?.longitude) || null });
@@ -57,6 +62,16 @@ async function ice(env) {
   return l;
 }
 
+// Nobody needs to tell us something more than 40 times in ten minutes. Kept in memory only, never written down.
+let told = { at: 0, by: new Map() };
+function calm(request) {
+  if (Date.now() - told.at > 600e3) told = { at: Date.now(), by: new Map() };
+  const ip = request.headers.get('CF-Connecting-IP') || '?',
+    n = (told.by.get(ip) || 0) + 1;
+  told.by.set(ip, n);
+  return n <= 40;
+}
+
 const goodSave = q =>
   q &&
   typeof q.save === 'string' &&
@@ -87,10 +102,20 @@ async function account(path, request, env) {
   else if (path === '/signup' && key) r = await who.signup(name, key, goodSave(q.save) || null);
   else if (path === '/login' && key) r = await who.login(key);
   else if (path === '/load') r = await who.load(q.token, Number(q.at) || 0);
-  else if (path === '/save' && goodSave(q.save)) r = await who.save(q.token, goodSave(q.save));
+  else if (path === '/save' && goodSave(q.save)) {
+    r = await who.save(q.token, goodSave(q.save));
+    // On the leaderboards only with a login, because then the name is really his.
+    if (r.status === 200 && goodRank(q.rank)) await board(env).put(r.name || name, goodRank(q.rank));
+  } else if (path === '/desk')
+    r =
+      DESK.includes(name.toLowerCase()) && (await who.owns(q.token))
+        ? { status: 200, ...(await board(env).desk()) }
+        : { status: 403, text: 'Not for you' };
   else if (path === '/logout') r = await who.logout(q.token);
-  else if (path === '/delete') r = await who.remove(q.token);
-  else return json({ text: 'Not readable' }, 400);
+  else if (path === '/delete') {
+    r = await who.remove(q.token);
+    if (r.status === 200) await board(env).remove(name);
+  } else return json({ text: 'Not readable' }, 400);
   const { status, ...rest } = r;
   return json(rest, status);
 }
@@ -134,6 +159,18 @@ export default {
             pings,
           }),
         );
+      }
+      if (path === '/ranks') return json(await board(env).ranks(tidy(url.searchParams.get('me'))));
+      if (path === '/tell' && request.method === 'POST') {
+        const text = await request.text();
+        if (text.length > 6000 || !calm(request)) return json({ text: 'Too much' }, 429);
+        let q;
+        try {
+          q = JSON.parse(text);
+        } catch {
+          return json({ text: 'Not readable' }, 400);
+        }
+        return (await board(env).tell(q || {})) ? json({}) : json({ text: 'Too much for today' }, 429);
       }
       if (path === '/relay') return json({ iceServers: await ice(env) });
       if (request.method === 'POST') return await account(path, request, env);

@@ -26,6 +26,9 @@ export class Player extends DurableObject {
   async known(t) {
     return typeof t === 'string' && ((await this.get('devices')) || []).includes(await print(t));
   }
+  async owns(t) {
+    return (await this.exists()) && (await this.known(t));
+  }
   async signup(name, key, save) {
     return this.ctx.blockConcurrencyWhile(async () => {
       if (await this.exists()) return fail(409, 'This name is taken');
@@ -71,7 +74,7 @@ export class Player extends DurableObject {
     const was = await this.get('save');
     if (was && was.n > save.n) return { status: 409, text: 'There is a longer one', save: was };
     await this.ctx.storage.put('save', save);
-    return { status: 200, at: save.at };
+    return { status: 200, at: save.at, name: (await this.get('who'))?.name };
   }
   async logout(token) {
     const p = await print(String(token));

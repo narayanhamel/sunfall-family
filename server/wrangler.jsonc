@@ -9,9 +9,13 @@
     "bindings": [
       { "name": "CITY", "class_name": "City" },
       { "name": "LOBBY", "class_name": "Lobby" },
-      { "name": "PLAYER", "class_name": "Player" }
+      { "name": "PLAYER", "class_name": "Player" },
+      { "name": "BOARD", "class_name": "Board" }
     ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["City", "Lobby", "Player"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["City", "Lobby", "Player"] },
+    { "tag": "v2", "new_sqlite_classes": ["Board"] }
+  ],
   "observability": { "enabled": true }
 }
