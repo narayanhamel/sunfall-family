@@ -1,5 +1,6 @@
 #!/bin/bash
 # Turns a fresh Ubuntu server into a SUNFALL server. Run it again at any time to update it.
+# As the start script of a new machine (cloud-init), or by hand:
 #   curl -fsSL https://raw.githubusercontent.com/narayanhamel/sunfall-family/main/server/host/install.sh | sudo bash
 # There is no key or password in it, and it asks for none.
 set -euo pipefail
@@ -7,10 +8,12 @@ set -euo pipefail
 CITIES=${CITIES:-EU001,EU002,EU003,EU004,EU005,EU006}
 REPO=https://github.com/narayanhamel/sunfall-family.git
 HOME_DIR=/opt/sunfall FROM=50000 TO=50999
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive HOME=${HOME:-/root}
+# It may run by itself at the very first start of the machine, while Ubuntu is still busy with its own updates: then wait for that.
+APT='apt-get -qq -o DPkg::Lock::Timeout=600'
 echo '1/5 Tools'
-apt-get update -qq
-apt-get install -y -qq git curl xz-utils ca-certificates iptables >/dev/null
+for i in 1 2 3 4 5; do $APT update && break; sleep 15; done
+$APT install -y git curl xz-utils ca-certificates iptables >/dev/null
 echo '2/5 Node'
 case $(uname -m) in aarch64) ARCH=arm64 ;; x86_64) ARCH=x64 ;; *) echo 'This kind of processor is not supported.'; exit 1 ;; esac
 if ! [ -x $HOME_DIR/node/bin/node ] || [ "$($HOME_DIR/node/bin/node -p 'process.versions.node.split(".")[0]')" != 22 ]; then
