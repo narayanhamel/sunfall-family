@@ -445,6 +445,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
         q.best[k] = v;
       }
     }
+    window.RANKS?.count(more, d, p);
     storeDeeds(q);
     if (typeof HOME !== 'undefined') HOME.told(say);
   }

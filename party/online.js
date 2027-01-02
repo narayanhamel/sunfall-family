@@ -235,15 +235,27 @@ window.ONLINE = (() => {
         }),
       );
     };
-    left.append(
-      el('h1', '', 'SUNFALL'),
-      main,
-      login,
+    const two = el('div', 'twoG'),
+      foot = el('div', 'footG');
+    two.append(
       go('Private city with friends', () => {
         clearTimeout(timer);
         friends();
       }),
+      go('Leaderboards', () => window.RANKS?.open()),
+    );
+    foot.append(
       alone,
+      go('Feedback', () => window.RANKS?.feedback()),
+      go('What we save', () => window.RANKS?.privacy()),
+    );
+    left.append(
+      el('h1', '', 'SUNFALL'),
+      el('p', 'alphaR', 'Alpha · things may break, progress may be reset'),
+      main,
+      login,
+      two,
+      foot,
     );
     card.append(left, rows);
     box.replaceChildren(card);
@@ -337,7 +349,12 @@ window.ONLINE = (() => {
       const o = hooks.mySave(),
         r = await ask(
           '/save',
-          { name: a.name, token: a.token, save: { save: o.save, at: o.at, n: o.n, lv: o.lv } },
+          {
+            name: a.name,
+            token: a.token,
+            save: { save: o.save, at: o.at, n: o.n, lv: o.lv },
+            rank: window.RANKS?.mine(),
+          },
           8000,
           quick ? { keepalive: true } : {},
         );
@@ -439,6 +456,7 @@ window.ONLINE = (() => {
           aside();
           if (r.save) hooks.putBack(r.save.save, true);
         }
+        if (fresh) window.RANKS?.tally('login');
         set('login', JSON.stringify({ name: r.name, token: r.token }));
         set('name', r.name);
         set('sync', String((fresh ? o.at : r.save?.at) || 0));

@@ -315,6 +315,7 @@ window.HOME = (() => {
     quests: '<path d="M6 3h12v18l-6-4-6 4z"/><path d="M9.500 9l2 2 3.500-4"/>',
     shop: '<path d="M5 8h14l-1 12H6z"/><path d="M9 10V6.500a3 3 0 0 1 6 0V10"/>',
     deeds: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
+    ranks: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 5H4.5c0 3 1.5 4.500 3.700 4.700M16 5h3.500c0 3-1.500 4.500-3.700 4.700M12 13v4M8 20h8M9.500 17h5"/>',
     gear: '<circle cx="12" cy="12" r="3.200"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200"/>',
   };
   const chime = n => {
@@ -1128,6 +1129,9 @@ window.HOME = (() => {
       if (!b.hidden && b.style.display !== 'none' && getComputedStyle(b).display !== 'none')
         list.append(go(b.textContent.trim(), () => b.click()));
     list.append(
+      go('Feedback', () => RANKS.feedback()),
+      go('What we save', () => RANKS.privacy()),
+      ...(RANKS.maker() ? [go('Alpha desk', () => RANKS.desk())] : []),
       go('Tips after a fight: ' + (K.tipsOn() ? 'on' : 'off'), () => {
         K.tipsSet(!K.tipsOn());
         paint();
@@ -1177,6 +1181,7 @@ window.HOME = (() => {
     quests: questPage,
     shop: shopPage,
     deeds: deedPage,
+    ranks: () => page.replaceChildren(head('Leaderboards'), RANKS.view()),
     gear: gearPage,
     guide: guidePage,
   };
@@ -1198,8 +1203,10 @@ window.HOME = (() => {
       tab('quests', 'Quests'),
       tab('shop', 'Shop'),
       tab('deeds', 'Deeds'),
+      tab('ranks', 'Ranks'),
       el('span', 'sp'),
       tab('gear', 'Settings'),
+      go('Feedback', () => RANKS.feedback(), 'later'),
     );
   }
   let marks = '';

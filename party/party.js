@@ -272,6 +272,7 @@ window.PARTY = (() => {
       },
       // No line after all this time. Is the host gone, then this phone starts the city. Is he still there, then these two phones cannot reach each other.
       stuck = async () => {
+        window.RANKS?.tally('stuck');
         const l = await ONLINE.cities().catch(() => []);
         if (good || code !== c) return;
         const q = l.find(q => q.code === c);
@@ -296,6 +297,7 @@ window.PARTY = (() => {
         );
         gate.hidden = false;
       };
+    window.RANKS?.tally('city');
     (people ? NET.join(c).catch(stuck) : begin()).then(there, there);
     pillNow();
   }
@@ -376,6 +378,7 @@ window.PARTY = (() => {
   let alone = '';
   function offline(mode, name) {
     FIRST.bots = mode;
+    window.RANKS?.tally('offline');
     alone = name;
     local(true);
     gate.hidden = true;
@@ -639,6 +642,7 @@ window.PARTY = (() => {
     'sunfall.shop.1',
     'sunfall.paths.1',
     'sunfall.relics.1',
+    'sunfall.rank.1',
   ];
   const b64 = u => {
       let t = '';
@@ -671,6 +675,7 @@ window.PARTY = (() => {
       both = {
         'sunfall.crown.1': LIGHT.merge,
         'sunfall.deeds.1': LIGHT.mergeDeeds,
+        'sunfall.rank.1': LIGHT.mergeDeeds,
         'sunfall.tree.1': LIGHT.mergeTree,
         'sunfall.shop.1': HOME.merge,
         'sunfall.paths.1': BUILDS.mergeRoutes,

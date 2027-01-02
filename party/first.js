@@ -87,6 +87,7 @@ body[data-first] :is(#pathPanel,#pathReady,#warCall){display:none!important}`;
         'Skip the tutorial',
         () => {
           mark('skipped');
+          window.RANKS?.tally('skipped');
           ready();
           page.hidden = true;
           leave();
@@ -106,6 +107,7 @@ body[data-first] :is(#pathPanel,#pathReady,#warCall){display:none!important}`;
     seen = new Map();
     nextAt = godAt = usedAt = 0;
     party()?.local(true);
+    window.RANKS?.tally('learn');
     page.hidden = true;
     $('enter').click();
     requestAnimationFrame(tick);
@@ -242,6 +244,7 @@ body[data-first] :is(#pathPanel,#pathReady,#warCall){display:none!important}`;
     if (!on) return;
     on = false;
     mark(skipped ? 'skipped' : 'done');
+    window.RANKS?.tally(skipped ? 'skipped' : 'learned');
     line.hidden = skip.hidden = true;
     const c = choice;
     finish(false);
