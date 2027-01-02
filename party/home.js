@@ -1095,14 +1095,6 @@ window.HOME = (() => {
   }
   function gearPage() {
     const list = el('div', 'list');
-    if (typeof QUALITY !== 'undefined' && typeof PARTY === 'undefined')
-      list.append(
-        go('Picture: ' + QUALITY.mode + (QUALITY.mode === 'auto' ? ' (' + QUALITY.level + ')' : ''), () => {
-          const l = ['auto', 'high', 'medium', 'low'];
-          QUALITY.set(l[(l.indexOf(QUALITY.mode) + 1) % 4]);
-          paint();
-        }),
-      );
     for (const b of document.querySelectorAll('#menu nav button'))
       if (!b.hidden && b.style.display !== 'none' && getComputedStyle(b).display !== 'none')
         list.append(go(b.textContent.trim(), () => b.click()));

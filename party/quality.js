@@ -11,10 +11,10 @@ window.QUALITY = (() => {
   const mid = {
       px: 1000e3,
       text: 1250e3,
-      fx: 0.85,
+      fx: 0.8,
       over: 1,
-      parts: 0.7,
-      max: 2200,
+      parts: 0.65,
+      max: 1800,
       bloom: 4,
       orbit: 1,
       mine: 0,
@@ -24,11 +24,11 @@ window.QUALITY = (() => {
     low = {
       px: 640e3,
       text: 950e3,
-      fx: 0.75,
+      fx: 0.6,
       over: 1,
-      parts: 0.45,
-      max: 750,
-      bloom: 3,
+      parts: 0.35,
+      max: 600,
+      bloom: 2,
       orbit: 2,
       mine: 1,
       trails: 0,
@@ -43,16 +43,19 @@ window.QUALITY = (() => {
     ['medium', mid],
     ['medium', { ...mid, px: 820e3, text: 1100e3, fx: 0.75, parts: 0.55, trails: 0 }],
     ['low', low],
-    ['low', { ...low, px: 480e3, text: 780e3, fx: 0.7, parts: 0.35, max: 480 }],
-    ['low', { ...low, px: 480e3, text: 780e3, fx: 0.7, parts: 0.35, max: 480, cap: 30 }],
+    ['low', { ...low, px: 480e3, text: 780e3, fx: 0.5, parts: 0.25, max: 400 }],
+    ['low', { ...low, px: 480e3, text: 780e3, fx: 0.5, parts: 0.25, max: 400, cap: 30 }],
   ].map(([level, q]) => ({ level, q: Object.freeze(q) }));
   // Where each choice may move. High is exactly the game as it was made.
   const RANGE = { auto: [0, 6], high: [0, 0], medium: [2, 3], low: [4, 6] };
+  // Pictures per second. Auto: as many as the screen can show on a tablet or computer with high graphics, 60 on a phone and with lighter graphics
+  // (there you hardly see more, and it is half the heat), 30 only when a phone cannot hold 60.
+  const FPS = ['auto', '30', '60', 'max'];
   const ua = navigator.userAgent || '',
     apple = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1),
     mem = navigator.deviceMemory || 0,
     cores = navigator.hardwareConcurrency || 0;
-  let S = { mode: 'auto', step: null, no: {}, pace: 2 };
+  let S = { mode: 'auto', fps: 'auto', step: null, no: {}, pace: 2 };
   try {
     const v = localStorage.getItem(KEY);
     if (v && RANGE[v]) S.mode = v;
@@ -62,6 +65,7 @@ window.QUALITY = (() => {
       if (o && RANGE[o.mode])
         S = {
           mode: o.mode,
+          fps: FPS.includes(o.fps) ? o.fps : 'auto',
           step: Number.isInteger(o.step) && STEPS[o.step] ? o.step : null,
           no: o.no && typeof o.no === 'object' ? o.no : {},
           gpu: typeof o.gpu === 'string' ? o.gpu : undefined,
@@ -131,8 +135,10 @@ window.QUALITY = (() => {
     return (mem && mem < 8) || innerWidth * innerHeight * (devicePixelRatio || 1) ** 2 > 3.6e6 ? 1 : 0;
   }
   let step = 0;
-  const range = () => RANGE[S.mode],
-    fit = i => Math.max(range()[0], Math.min(range()[1], i));
+  const phone = () => 'ontouchstart' in window && Math.min(innerWidth, innerHeight) < 600;
+  // A phone starts at medium: on a small screen you do not see the difference, the battery does (owner, v63). High is there for who wants it.
+  const range = () => (S.mode === 'auto' && phone() ? [2, 6] : RANGE[S.mode]),
+    fit = i => Math.max(range()[0], Math.min(range()[1], S.fps === 'auto' ? 6 : 5, i));
   if (S.step == null) S.step = guess();
   step = fit(S.step);
   // ---------------------------------------------------------------- the watch
@@ -219,15 +225,16 @@ window.QUALITY = (() => {
     for (let i = 0; i < m; i++) sum += q[i];
     shownFps = (1000 * m) / sum;
     if (S.mode === 'high') return;
-    const cap = STEPS[step].q.cap,
+    const cap = api.slow,
       locked = idle > 29; // a phone that saves its battery shows 30 pictures a second whatever we do
     // 60 pictures a second is good enough on every screen. Falling short of 120 is no reason to draw less.
     const slow = cap || locked ? 46 : 28;
     // A step down that changes nothing is taken back: then the browser or the screen is the reason, not the drawing.
     if (trial && t - trial.at > 6000) {
-      const { from, was } = trial;
+      const { from, was, fast } = trial;
       trial = null;
-      if (mid <= 20 && sum / m > was * 0.88) {
+      // From 120 to 60 the average gets slower by itself: there the late pictures decide.
+      if (mid <= 20 && (fast === api.fast ? sum / m > was.mean * 0.88 : p90 > was.p90 * 0.85)) {
         calmUntil = t + 600000;
         up = 0;
         go(from, 'no help');
@@ -246,9 +253,10 @@ window.QUALITY = (() => {
           up = 0;
         }
         const from = step,
-          was = sum / m;
+          was = { mean: sum / m, p90 },
+          fast = api.fast;
         go(step + (mid > 45 && step < 4 ? 2 : 1), 'late ' + Math.round(p90));
-        trial = { from, was, at: t };
+        trial = { from, was, fast, at: t };
       }
       return;
     }
@@ -289,9 +297,22 @@ window.QUALITY = (() => {
     get step() {
       return step;
     },
-    // 30 pictures a second: the old setting Light, or the very last step.
     get slow() {
-      return !!STEPS[step].q.cap || (typeof SFX !== 'undefined' && SFX.on && SFX.light);
+      return S.fps === '30' || (S.fps === 'auto' && !!STEPS[step].q.cap);
+    },
+    // Every picture the screen can show, instead of 60.
+    get fast() {
+      return S.fps === 'max' || (S.fps === 'auto' && api.level === 'high' && !phone());
+    },
+    get pace() {
+      return S.fps;
+    },
+    setPace(v) {
+      if (!FPS.includes(v)) return;
+      S.fps = v;
+      step = fit(step);
+      clear();
+      save();
     },
     get hud() {
       return STEPS[step].q.hud || 70;

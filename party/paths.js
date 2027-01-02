@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.7 party 0.17',
+  const VERSION = '63 party 0.18',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,14 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v63 Your Graphics',
+      [
+        'Settings has one clear choice now: Graphics (Auto, High, Medium, Low) and Pictures per second (Auto, 30, 60, Max).',
+        'Low and Medium are lighter than before: smaller explosions, fewer sparks, less glow.',
+        'On Auto a phone plays at Medium or Low with 60 pictures a second. A strong tablet or computer keeps High and its full speed.',
+      ],
+    ],
     [
       'v62.7 Over the Bridge',
       [

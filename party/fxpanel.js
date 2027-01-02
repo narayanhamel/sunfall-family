@@ -4,7 +4,7 @@
   if (typeof SFX === 'undefined') return;
   const css = document.createElement('style');
   css.textContent = `#fxPanel{position:fixed;z-index:96;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,92vw);max-height:94vh;overflow:auto;padding:20px;border-radius:14px;background:linear-gradient(160deg,#17303cf5,#0b1520fa);border:1px solid #d9b36b66;box-shadow:0 20px 70px #000b;color:#f2ead8}
-#fxPanel h3{margin:0 0 4px;font:24px Georgia,serif;color:#ffdf9c}#fxPanel p{margin:4px 0 12px;color:#b9c9d2;font-size:13px;line-height:1.45}#fxPanel .r{display:flex;gap:6px;margin-bottom:12px}#fxPanel button{flex:1;min-height:44px;border-radius:8px}#fxPanel button[aria-pressed=true]{background:linear-gradient(#f3cd82,#d79f4c);color:#241604}
+#fxPanel h3{margin:0 0 4px;font:24px Georgia,serif;color:#ffdf9c}#fxPanel p{margin:4px 0 12px;color:#b9c9d2;font-size:13px;line-height:1.45}#fxPanel h4{margin:8px 0 5px;font:600 13px system-ui;color:#ffdf9c}#fxPanel .r{display:flex;gap:6px;margin-bottom:12px}#fxPanel button{flex:1;min-height:44px;border-radius:8px}#fxPanel button[aria-pressed=true]{background:linear-gradient(#f3cd82,#d79f4c);color:#241604}
 #fxReel{position:fixed;z-index:80;left:0;right:0;bottom:0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:9px;background:linear-gradient(transparent,#060b12e0 60%)}#fxReel b{font:26px Georgia,serif;color:#ffe3a6;text-shadow:0 2px 12px #000}#fxReel small{color:#b9d3dc}#fxReel div{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}#fxReel button{min-height:44px;padding:8px 15px;border-radius:8px}#fxPanel .v{display:flex;align-items:center;gap:12px;margin:0 0 12px;font-size:13px;color:#b9c9d2}#fxPanel .v input{flex:1;height:44px;accent-color:#e7b765}#fxFps{position:fixed;z-index:90;left:50%;top:calc(2px + env(safe-area-inset-top));transform:translateX(-50%);padding:2px 8px;border-radius:6px;background:#060b12c0;color:#d8f0c0;font:11px ui-monospace,monospace;pointer-events:none;white-space:nowrap;letter-spacing:0;text-transform:none}#fxFps[hidden],#fxReel[hidden],#fxPanel[hidden]{display:none}`;
   document.head.append(css);
   const el = (t, p, x) => {
@@ -49,28 +49,67 @@
         b.setAttribute('aria-pressed', CALM.auto());
       }
     }
-    el(
-      'p',
-      panel,
-      SFX.ready
-        ? 'Full is the complete show. Calm has fewer particles, softer light and no screen shake. Light is for a warm or slow phone: Calm at 30 fps, with fewer pixels and no decoration.'
-        : 'This browser cannot run the new effects, so the classic ones are used.',
-    );
-    const r = el('div', panel);
-    r.className = 'r';
-    for (const [k, n] of [
-      ['full', 'Full'],
-      ['calm', 'Calm'],
-      ['light', 'Light'],
-      ['classic', 'Classic'],
-    ]) {
-      const b = click(r, n, () => {
-        SFX.set(k);
-        paint();
-      });
-      b.setAttribute('aria-pressed', (SFX.ready ? SFX.level : 'classic') === k);
-      b.disabled = !SFX.ready && k !== 'classic';
+    // One choice for how it looks, one for how many pictures a second (v63). Low is for small and weak phones.
+    const choice = (title, list, now, pick, off) => {
+      const h = el('h4', panel, title),
+        r = el('div', panel);
+      r.className = 'r';
+      for (const [k, n] of list) {
+        const b = click(r, n, () => {
+          pick(k);
+          paint();
+        });
+        b.setAttribute('aria-pressed', now === k);
+        if (off?.(k)) b.disabled = true;
+      }
+      return h;
+    };
+    if (typeof QUALITY !== 'undefined') {
+      const name = l => l[0].toUpperCase() + l.slice(1);
+      choice(
+        'Graphics',
+        [
+          ['auto', 'Auto'],
+          ['high', 'High'],
+          ['medium', 'Medium'],
+          ['low', 'Low'],
+        ],
+        QUALITY.mode,
+        QUALITY.set,
+      );
+      choice(
+        'Pictures per second',
+        [
+          ['auto', 'Auto'],
+          ['30', '30'],
+          ['60', '60'],
+          ['max', 'Max'],
+        ],
+        QUALITY.pace,
+        QUALITY.setPace,
+      );
+      el(
+        'p',
+        panel,
+        'Now: ' +
+          name(QUALITY.level) +
+          ', ' +
+          (QUALITY.slow ? '30' : QUALITY.fast ? 'as many as your screen can show' : '60') +
+          '. Low has smaller explosions, fewer sparks and a softer picture, for a phone that gets warm or stutters.',
+      );
     }
+    if (!SFX.ready) el('p', panel, 'This browser cannot run the new effects, so the classic ones are used.');
+    else
+      choice(
+        'Effects',
+        [
+          ['full', 'Full'],
+          ['calm', 'Calm, no shaking'],
+          ...(SFX.level === 'classic' ? [['classic', 'Classic']] : []),
+        ],
+        SFX.level,
+        k => SFX.set(k),
+      );
     const q = el('div', panel);
     q.className = 'r';
     if (!playing) {
@@ -105,19 +144,6 @@
         SOUND.set(v.value / 100);
       };
       v.onchange = () => SOUND.ui('chime');
-    }
-    const m = el('div', panel);
-    m.className = 'r';
-    for (const [k, n] of [
-      [false, '60 fps · cool'],
-      [true, 'Max fps · warm'],
-    ]) {
-      const b = click(m, n, () => {
-        setFluid(k);
-        paint();
-      });
-      b.setAttribute('aria-pressed', !(SFX.on && SFX.light) && fluid === k);
-      b.disabled = SFX.on && SFX.light;
     }
     const z = el('div', panel);
     z.className = 'r';
@@ -185,7 +211,13 @@
     paint();
     panel.hidden = !panel.hidden;
   };
-  click(document.querySelector('#menu nav'), '✦ Effects', toggle);
+  click(document.querySelector('#menu nav'), '✦ Graphics and sound', toggle);
+  // The old choice Light was Calm with few pixels at 30: the same thing in the new words.
+  if (SFX.ready && SFX.level === 'light' && typeof QUALITY !== 'undefined') {
+    SFX.set('calm');
+    QUALITY.set('low');
+    QUALITY.setPace('30');
+  }
   click($('tools'), 'Effects', toggle).id = 'fxButton';
   $('fxButton').setAttribute('aria-label', 'Settings');
 

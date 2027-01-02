@@ -610,15 +610,6 @@ window.PARTY = (() => {
       set('ping', pingOn() ? 'off' : 'on');
       repaint();
     }),
-    ...(window.QUALITY
-      ? [
-          go('Picture: ' + QUALITY.mode + (QUALITY.mode === 'auto' ? ' (' + QUALITY.level + ')' : ''), () => {
-            const l = ['auto', 'high', 'medium', 'low'];
-            QUALITY.set(l[(l.indexOf(QUALITY.mode) + 1) % 4]);
-            repaint();
-          }),
-        ]
-      : []),
     go('Admin: ' + (admin ? 'saving to GitHub' : 'off'), () => adminPage(repaint)),
     ...(own.length || reports.size
       ? [
@@ -1155,7 +1146,7 @@ window.PARTY = (() => {
       vs: +vsync.toFixed(1),
       b: beats.splice(0, 3, 0, 0, 0).map((v, i, l) => +(v / (l[0] + l[1] + l[2] || 1)).toFixed(3)),
       c: [$('scene')?.width, $('scene')?.height],
-      q: q ? [q.mode, q.level, q.step, q.why] : 0,
+      q: q ? [q.mode, q.level, q.step, q.why, q.pace] : 0,
       ping: Math.round(n.ping || 0),
       loss: +(n.loss || 0).toFixed(3),
       jit: Math.round((n.jitter || 0) * 1000),

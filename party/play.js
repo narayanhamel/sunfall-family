@@ -3658,23 +3658,11 @@ if (false) {
   updateMode();
   setInterval(updateMode, 3000);
 }
-// As many pictures as the screen can show: 120 on a fast screen (owner, v62.3). '60' is the choice for less work and heat.
-// A new name for the setting: who once chose 60 gets the full speed back, and may choose again.
-const PACE = 'sunfall.pace.2';
-let fluid = true,
-  drawnAt = 0,
+// How many pictures a second: QUALITY.fast and QUALITY.slow decide (Settings, Graphics).
+let drawnAt = 0,
   beat = 0,
   vsync = 16.7,
   drawn = 0;
-try {
-  fluid = localStorage.getItem(PACE) !== '60';
-} catch {}
-function setFluid(v) {
-  fluid = !!v;
-  try {
-    localStorage.setItem(PACE, fluid ? 'max' : '60');
-  } catch {}
-}
 // One mistake may cost one picture, never the match. What went wrong is kept, also in your own private save.
 const oopsSeen = {};
 function oops(error, where) {
@@ -3715,8 +3703,9 @@ function turn(t) {
   // Light: 30 pictures a second, every 2nd, 3rd or 4th beat of the screen. The rules get the full time passed.
   const light =
       typeof QUALITY !== 'undefined' ? QUALITY.slow : typeof SFX !== 'undefined' && SFX.on && SFX.light,
+    fast = typeof QUALITY === 'undefined' || QUALITY.fast,
     skip = light ? Math.max(1, Math.round(33.3 / vsync)) - 0.5 : 0;
-  if (playing && (light ? t - drawnAt < skip * vsync : !fluid && t - drawnAt < 10.2)) {
+  if (playing && (light ? t - drawnAt < skip * vsync : !fast && t - drawnAt < 10.2)) {
     requestAnimationFrame(frame);
     return;
   }
