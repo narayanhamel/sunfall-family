@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '63 party 0.19',
+  const VERSION = '64 party 0.20',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,14 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v64 First Light',
+      [
+        'New players start with a one-minute tutorial: gather 25 light, become a god and crush a few weak bots. Nothing of it counts, and you can skip it.',
+        'The "?" on the hero page is now a full guide. You can also play the tutorial again from there.',
+        'New players start with a ready-made build that works.',
+      ],
+    ],
     [
       'v63 Your Graphics',
       [

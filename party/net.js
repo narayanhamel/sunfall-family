@@ -300,6 +300,14 @@ const NET = (() => {
 
   // ---------------------------------------------------------------- the meeting point
   // With our own server every city has its own meeting point there, and that one knows at once when somebody is not in.
+  const STUN = [{ urls: 'stun:stun.l.google.com:19302' }],
+    PEERJS = [
+      {
+        urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'],
+        username: 'peerjs',
+        credential: 'peerjsp',
+      },
+    ];
   const ours = () => !!window.SUNFALL_SERVER && !window.SUNFALL_DOWN;
   const place = c => {
     if (!ours()) return OPTIONS;
@@ -309,7 +317,8 @@ const NET = (() => {
       port: Number(u.port) || (u.protocol === 'https:' ? 443 : 80),
       secure: u.protocol === 'https:',
       path: '/meet/' + c,
-      config: window.SUNFALL_ICE || { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] },
+      // The last one is the relay that comes with PeerJS. Forgotten in 0.19, and then not even the owner's own wifi worked.
+      config: { iceServers: [...(window.SUNFALL_ICE || STUN), ...PEERJS] },
     };
   };
   const options = () => ({ debug: 0, ...place(code) }),
@@ -339,6 +348,7 @@ const NET = (() => {
     meetAt = now();
     let first = true;
     const p = (peer = new Peer(me, { ...options(), token: secret }));
+    ear(p, true);
     p.on('open', () => {
       if (peer !== p) return;
       if (first) slow.ms = now() - meetAt;
@@ -542,6 +552,121 @@ const NET = (() => {
       })();
     return c;
   }
+  // Two phones that cannot reach each other, mostly on mobile data, talk through our own server. It looks like any other line, only a
+  // little slower: what there is to say is put together and goes out twelve times a second, one message for everybody.
+  const relayed = new Map(), // peer -> Map(other id -> line)
+    outbox = new Map(); // peer -> Map(other id -> what has to go)
+  let relayFull = 0,
+    relayAt = -1e9,
+    needed = false; // direct did not work before: next time at once
+  const pack = d =>
+      typeof d === 'string'
+        ? 's' + d
+        : 'b' +
+          btoa(
+            String.fromCharCode(
+              ...new Uint8Array(d.buffer ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d),
+            ),
+          ),
+    unpack = d =>
+      d[0] === 's' ? d.slice(1) : Uint8Array.from(atob(d.slice(1)), c => c.charCodeAt(0)).buffer;
+  function post(p, id, x) {
+    if (!outbox.has(p)) outbox.set(p, new Map());
+    const box = outbox.get(p);
+    box.has(id) ? box.get(id).push(x) : box.set(id, [x]);
+  }
+  setInterval(() => {
+    for (const [p, box] of outbox) {
+      outbox.delete(p);
+      if (!p.destroyed && socketOpen(p)) p.socket.send({ type: 'RELAY', payload: [...box] });
+    }
+  }, 80);
+  function relayLine(p, id, caller) {
+    const on = {},
+      emit = (k, v) => {
+        for (const f of on[k] || []) f(v);
+      },
+      all = relayed.get(p) || relayed.set(p, new Map()).get(p);
+    all.get(id)?.close(true);
+    const c = {
+      provider: p,
+      peer: id,
+      relay: true,
+      open: false,
+      dataChannel: {
+        readyState: 'open',
+        get bufferedAmount() {
+          return p.socket?._socket?.bufferedAmount || 0;
+        },
+      },
+      on: (k, f) => {
+        (on[k] ??= []).push(f);
+      },
+      send: d => post(p, id, pack(d)),
+      close(quiet) {
+        if (c.over) return;
+        c.over = true;
+        c.open = false;
+        c.dataChannel.readyState = 'closed';
+        if (all.get(id) === c) all.delete(id);
+        if (!quiet) post(p, id, 'x');
+        setTimeout(emit, 0, 'close');
+      },
+      take(x) {
+        if (x === 'o' || x === 'O') {
+          if (x === 'o') post(p, id, 'O');
+          if (!c.open) {
+            c.open = true;
+            if (caller) needed = true;
+            emit('open');
+          }
+        } else if (x === 'x') c.close(true);
+        else emit('data', unpack(x));
+      },
+    };
+    all.set(id, c);
+    if (caller) post(p, id, 'o');
+    return c;
+  }
+  // Every page listens for who comes in this way.
+  function ear(p, guest) {
+    p.socket?.on('message', m => {
+      if (m.type === 'RELAY-FULL') {
+        relayFull = Date.now();
+        for (const c of [...(relayed.get(p)?.values() || [])]) c.close(true);
+      }
+      if (m.type !== 'RELAY' || !Array.isArray(m.payload)) return;
+      for (const x of m.payload) {
+        let c = relayed.get(p)?.get(m.src);
+        if (x === 'o' && guest && wires.size < 40) {
+          c = relayLine(p, m.src, false);
+          wire(c, m.src);
+        }
+        try {
+          c?.take(x);
+        } catch (e) {
+          stats.faults++;
+          console.error('Relay', e);
+        }
+      }
+    });
+    p.on('disconnected', () => {
+      for (const c of [...(relayed.get(p)?.values() || [])]) c.close(true);
+    });
+  }
+  // Six seconds without a line while the host is there: then this way.
+  function detour(t) {
+    if (!ours() || !wanted || hosting || relayFull || !meeting() || live(city.host)) return;
+    if (
+      t - Math.max(begun, city.host ? heard : 0) < (needed ? 900 : 4500) ||
+      t - relayAt < (needed ? 2500 : 8000)
+    )
+      return;
+    relayAt = t;
+    const id = city.host || doorId(0);
+    trace('relay', id.slice(PREFIX.length));
+    wire(relayLine(peer, id, true), city.host || null, !city.host);
+  }
   function link(id) {
     const q = dialing.get(id);
     if (q) return now() - q.born < 8000 ? q : (failed.set(id, (failed.get(id) || 0) + 1), q.end());
@@ -613,6 +738,7 @@ const NET = (() => {
       d.at = now();
       d.opened = 0;
       const p = (d.p = new Peer(doorId(d.i), { ...options(), token: doorKey }));
+      ear(p, true);
       p.on('open', d.hold);
       p.on('connection', c => {
         d.hold();
@@ -679,7 +805,9 @@ const NET = (() => {
     const n = Math.min(12, guests().length + 1);
     if (n === beatN && now() - beatAtServer < 40000) return;
     try {
-      door.p.socket.send({ type: 'BEAT', payload: n });
+      const l = (news.people || []).map(a => a.lv).filter(v => v > 0),
+        lv = l.length ? +(l.reduce((a, b) => a + b, 0) / l.length).toFixed(1) : null;
+      door.p.socket.send({ type: 'BEAT', payload: { n, lv } });
       beatN = n;
       beatAtServer = now();
     } catch {}
@@ -702,16 +830,23 @@ const NET = (() => {
         p = new Peer(PREFIX + c.toLowerCase() + '-q' + rnd(9), { debug: 0, ...place(c), token: rnd(12) });
         p.on('error', end);
         p.on('open', () => {
-          const l = p.connect(PREFIX + c.toLowerCase(), opts),
-            ask = () => l.send('.e' + now().toFixed(1));
-          l.on('open', () => setTimeout(ask, 150));
-          l.on('close', end);
-          l.on('data', d => {
-            if (typeof d !== 'string' || d.slice(0, 2) !== '.E') return;
-            const ms = now() - Number(d.slice(2));
-            if (ms >= 0) best = best == null ? ms : Math.min(best, ms);
-            --left ? setTimeout(ask, 60) : end();
-          });
+          ear(p, false);
+          const go = l => {
+            const ask = () => l.send('.e' + now().toFixed(1));
+            l.on('open', () => setTimeout(ask, 150));
+            l.on('data', d => {
+              if (typeof d !== 'string' || d.slice(0, 2) !== '.E') return;
+              const ms = now() - Number(d.slice(2));
+              if (ms >= 0) best = best == null ? ms : Math.min(best, ms);
+              --left ? setTimeout(ask, 60) : end();
+            });
+          };
+          const door = PREFIX + c.toLowerCase();
+          go(p.connect(door, opts));
+          // No answer: then the way through the server, which is how the game will go as well.
+          setTimeout(() => {
+            if (best == null && !p.destroyed) go(relayLine(p, door, true));
+          }, 3500);
         });
       } catch {
         end();
@@ -1326,6 +1461,7 @@ const NET = (() => {
         }
     }
     if (hosting) return watchHost(t);
+    detour(t);
     if (!city.host) {
       if (wanted && !door && t - knocked > 1000) {
         knocked = t;
@@ -1776,7 +1912,7 @@ const NET = (() => {
     const wait = () =>
       line(14000).catch(e => {
         const q = stage();
-        if (now() - t < 44000 && !(q.meeting && q.city === 'absent')) return wait();
+        if (now() - t < (ours() ? 25000 : 44000) && !(q.meeting && q.city === 'absent')) return wait();
         throw Error(status);
       });
     return wait();
@@ -1829,7 +1965,9 @@ const NET = (() => {
   // Straight from phone to phone, or by way of a relay on the internet?
   setInterval(async () => {
     try {
-      const pc = live(city.host)?.conn.peerConnection;
+      const w = live(city.host);
+      if (w?.conn.relay) stats.path = 'relay';
+      const pc = w?.conn.peerConnection;
       if (!pc) return;
       const all = await pc.getStats(),
         by = new Map();
@@ -1888,6 +2026,9 @@ const NET = (() => {
     settings: () => ({ ...settings }),
     away: () => !hosting && (phase !== 'ok' || !hostSeen),
     stage,
+    get relayFull() {
+      return Date.now() - relayFull < 3600e3;
+    },
     roster: () => [
       ...(city.host ? [{ id: city.host, name: city.name, host: true, me: hosting, next: false }] : []),
       ...roster

@@ -558,6 +558,7 @@ body:has(#hud:not([hidden])) #deedBox{bottom:auto;top:calc(118px + env(safe-area
     else heard.set(world, last);
   }
   function hear(o, world) {
+    if (world.first && o.type !== 'ascend') return;
     const mine = o.id === me,
       trial = !!(world.trial || world.sun);
     if (o.type === 'ascend' && mine && !trial) {

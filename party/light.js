@@ -406,7 +406,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
     lifeXP = 0;
   // Everything since the last time goes on the pile; the best life is looked at again.
   function bank(first) {
-    if (!s?.sun || !p?.tally) return;
+    if (!s?.sun || !p?.tally || s.first) return;
     const now = { ...p.tally, time: s.time, games: 1 },
       q = loadDeeds(),
       o = (q.by[device] ??= nums(null, COUNT));
@@ -676,6 +676,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
     );
   }
   function sunrise() {
+    if (s.first) return;
     const q = load(),
       h = q.heroes[p.c],
       from = Object.entries(p.gave || {}).sort((u, v) => v[1] - u[1])[0];
@@ -685,6 +686,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
     p.sunrays = auraOn() ? h.rays.length : 0;
   }
   function reigned() {
+    if (s.first || (typeof FIRST !== 'undefined' && FIRST.bots)) return;
     const list = s.sun.reigns;
     while (told < list.length) {
       const e = list[told++],
@@ -816,6 +818,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
     if (!a?.kept && C.charmBook[h.charm]?.rare) RELICS.take(h.c);
   }
   function create(name) {
+    if (typeof FIRST !== 'undefined' && FIRST.on) return FIRST.world(name);
     return C.sunCreate(
       {
         id: me,
@@ -827,7 +830,9 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
         charm: charm(choice),
         charmHome: homeCharm(choice),
       },
-      (typeof city !== 'undefined' && city?.botMode) || 'Mixed',
+      (typeof FIRST !== 'undefined' && FIRST.bots) ||
+        (typeof city !== 'undefined' && city?.botMode) ||
+        'Mixed',
     );
   }
   function start() {
@@ -877,6 +882,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
   let relicsSeen = 0,
     luck = null;
   function relicNews() {
+    if (s.first) return;
     const n = p.tally?.banked || 0,
       k = p.luck;
     if (k && k !== luck && k.at !== luck?.at) {
@@ -971,7 +977,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
   // Saved at every death too, so a run is there to look at while you still play. The newest save of a run replaces the one before.
   function record(part) {
     if (!saved) bank();
-    if (saved || !log || !(s.time > 5)) return;
+    if (saved || !log || s.first || !(s.time > 5)) return;
     if (!part) {
       saved = true;
       if (p.hp > 0) life('left');
@@ -1027,6 +1033,7 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
       (t.gods ? t.gods + '× Ascended · ' : '') +
       (t.kills || 0) +
       ' kills';
+    if (typeof FIRST !== 'undefined') FIRST.closed();
   }
 
   let fell = 0;
@@ -1490,6 +1497,10 @@ body[data-sun=yes][data-left=yes] #pathPanel{left:auto;right:calc(6px + env(safe
   function again(c) {
     if (performance.now() < readyAt || p.hp > 0 || coming) return;
     choice = c;
+    if (!LAN) {
+      C.sunBack(s, me, c, kit(c), school(c), tree(c), charm(c), homeCharm(c));
+      return;
+    }
     const h = hero(c, p.name);
     coming = true;
     for (const b of backs) b.disabled = true;

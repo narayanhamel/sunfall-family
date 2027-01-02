@@ -269,8 +269,33 @@ window.PARTY = (() => {
       there = () => {
         if (move.textContent.startsWith('Going to')) tell('');
         pillNow();
+      },
+      // No line after all this time. Is the host gone, then this phone starts the city. Is he still there, then these two phones cannot reach each other.
+      stuck = async () => {
+        const l = await ONLINE.cities().catch(() => []);
+        if (good || code !== c) return;
+        if (!l.find(q => q.code === c)?.n) return begin();
+        tell('');
+        gate.replaceChildren(
+          put(
+            el('div'),
+            el('h1', '', 'SUNFALL'),
+            el(
+              'p',
+              '',
+              'Your phone cannot reach the host of ' +
+                ONLINE.nameOf(c) +
+                (NET.relayFull
+                  ? '. The line for mobile data is full for today. On wifi it works.'
+                  : '. That can happen on mobile data. On wifi it mostly works.'),
+            ),
+            go('Another city', () => leaveTo(''), 'big'),
+            go('Try again', () => leaveTo(c)),
+          ),
+        );
+        gate.hidden = false;
       };
-    (people ? NET.join(c).catch(begin) : begin()).then(there, there);
+    (people ? NET.join(c).catch(stuck) : begin()).then(there, there);
     pillNow();
   }
   // Another city means a fresh page: one page lives in one city.
@@ -343,9 +368,26 @@ window.PARTY = (() => {
       gate.hidden = false;
     });
   }
+  // Playing on this device alone: LAN is the switch in the page between the shared city and a city of your own.
+  const local = on => {
+    LAN = !on;
+  };
+  let alone = '';
+  function offline(mode, name) {
+    FIRST.bots = mode;
+    alone = name;
+    local(true);
+    gate.hidden = true;
+    pillNow();
+  }
+  // After the tutorial: straight to where people are.
+  function begin() {
+    welcome();
+    if (ONLINE.on) ONLINE.press();
+  }
   function welcome(friends) {
     if (ONLINE.on && friends !== true) {
-      ONLINE.gate(gate, { enter, friends: () => welcome(true), name: () => tidyName(get('name')) });
+      ONLINE.gate(gate, { offline, enter, friends: () => welcome(true), name: () => tidyName(get('name')) });
       return;
     }
     const mine = get('mine'),
@@ -521,7 +563,7 @@ window.PARTY = (() => {
 
   // ---------------------------------------------------------------- the button on the first screen
   function pill() {
-    pillEl = go('', () => invite(false), 'partyPill');
+    pillEl = go('', () => (alone ? leaveTo('') : invite(false)), 'partyPill');
     pillEl.append(el('i'), el('span'));
     pillNow();
     return pillEl;
@@ -529,15 +571,17 @@ window.PARTY = (() => {
   function pillNow() {
     if (!pillEl?.isConnected && !pillEl?.lastChild) return;
     const n = humans().length,
-      t = !code
-        ? 'No city'
-        : good
-          ? ONLINE.isPublic(code)
-            ? ONLINE.nameOf(code) + (n ? ' · ' + n + ' playing' : '')
-            : n
-              ? n + ' playing · Invite'
-              : 'Invite'
-          : 'Connecting…';
+      t = alone
+        ? 'Offline, ' + alone + ' · Go online'
+        : !code
+          ? 'No city'
+          : good
+            ? ONLINE.isPublic(code)
+              ? ONLINE.nameOf(code) + (n ? ' · ' + n + ' playing' : '')
+              : n
+                ? n + ' playing · Invite'
+                : 'Invite'
+            : 'Connecting…';
     if (pillEl.lastChild.textContent !== t) pillEl.lastChild.textContent = t;
     pillEl.firstChild.className = good ? 'ok' : '';
     pillEl.title = note;
@@ -556,7 +600,7 @@ window.PARTY = (() => {
   });
   let away = false;
   setInterval(() => {
-    const lost = playing && (reconnecting || performance.now() - lastPacket > 1500);
+    const lost = LAN && playing && (reconnecting || performance.now() - lastPacket > 1500);
     if (lost && move.hidden) tell('Coming back into the city…', 0);
     else if (!lost && away && !move.hidden && move.textContent.startsWith('Coming back')) tell('');
     away = lost;
@@ -569,7 +613,7 @@ window.PARTY = (() => {
   $('hud').append(ping);
   const pingOn = () => get('ping') === 'on';
   setInterval(() => {
-    ping.hidden = !pingOn() || !playing;
+    ping.hidden = !pingOn() || !playing || !LAN;
     if (ping.hidden) return;
     const n = NET.stats;
     ping.textContent =
@@ -1367,6 +1411,7 @@ window.PARTY = (() => {
         ONLINE.isPublic(c) ? enter(c, l.find(q => q.code === c)?.n || 0) : visit(c),
       );
     else if (c.length === 5) visit(c);
+    else if (FIRST.needed()) FIRST.choose();
     else welcome();
     setTimeout(catchUp, 300);
   });
@@ -1379,6 +1424,8 @@ window.PARTY = (() => {
   }
   return {
     entering,
+    local,
+    begin,
     full,
     enter,
     writeAway,

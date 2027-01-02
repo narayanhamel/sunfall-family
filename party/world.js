@@ -457,6 +457,8 @@ function terrain(x, y, z, magic = false) {
 
 function open(s, o, r = 0.23, ignore = null, magic = false) {
   let { x, y, z } = o;
+  // The tutorial happens in one small circle on the street.
+  if (s.first && (z || D(o, s.first) > s.first.r)) return false;
   if (
     z === -1 &&
     s.gates?.some(a => a !== ignore && a.hp && Math.abs(a.x - x) < 0.5 + r && Math.abs(a.y - y) < 0.5 + r)

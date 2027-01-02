@@ -601,7 +601,7 @@ function CityEngine(C, post, settings) {
           k: 'news',
           people: [...city.people]
             .filter(([, a]) => a.gone == null && !a.leaving)
-            .map(([key, a]) => ({ key, id: a.id, name: a.name, rtt: a.rtt })),
+            .map(([key, a]) => ({ key, id: a.id, name: a.name, rtt: a.rtt, lv: a.hero?.heroLevel || 1 })),
           work: city.work(),
           faults,
           time: city.s.time,

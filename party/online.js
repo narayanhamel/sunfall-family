@@ -86,8 +86,12 @@ window.ONLINE = (() => {
         if (!a.n) return far(a) - far(b) || a.code.localeCompare(b.code);
         return Math.round(msOf(a) / 10) - Math.round(msOf(b) / 10) || b.n - a.n;
       }),
-    // Too far away is no fun: then rather a new city close by.
-    best = () => (list ? inOrder().find(c => c.n && c.n < full && msOf(c) <= 150) : null);
+    // What the server needs to recommend a city: your highest hero level and the real pings.
+    about = () =>
+      '?lv=' +
+      Math.max(...[0, 1, 2].map(LIGHT.level)) +
+      '&pings=' +
+      [...pings].filter(([, q]) => q.ms != null).map(([c, q]) => c + ':' + Math.max(1, Math.round(q.ms)));
   const pings = new Map(); // code -> { at, ms }
   let measuring = false;
   async function measure(paint) {
@@ -113,14 +117,32 @@ window.ONLINE = (() => {
   }
 
   const css = el('style');
-  css.textContent = `#gateP .citiesP{display:grid;gap:6px;margin:12px 0;text-align:left}#gateP .citiesP button{display:grid;grid-template-columns:1fr auto 64px;gap:12px;align-items:center;width:100%;min-height:44px;background:#132430e6}#gateP .citiesP .many{color:#cfd8d6;font-weight:500}#gateP .citiesP .busy{color:#8fe3ad}#gateP .citiesP .ms{text-align:right;color:#a9c1c4;font-weight:500;font-variant-numeric:tabular-nums}#gateP .loginP{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:10px 0;color:#d9e0dd}#gateP button.big small{display:block;margin:1px 0 0;font:600 13px/1.3 system-ui;letter-spacing:0;text-transform:none;color:#4a3208;opacity:1}#gateP .citiesP button span:first-child{text-align:left}
+  css.textContent = `#gateP .citiesP{display:grid;gap:6px;margin:12px 0;text-align:left}#gateP .citiesP button{display:grid;grid-template-columns:1fr auto 64px;gap:12px;align-items:center;width:100%;min-height:44px;background:#132430e6}#gateP .citiesP .many{color:#cfd8d6;font-weight:500}#gateP .citiesP .busy{color:#8fe3ad}#gateP .citiesP .ms{text-align:right;color:#a9c1c4;font-weight:500;font-variant-numeric:tabular-nums}#gateP .loginP{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:10px 0;color:#d9e0dd}#gateP .aloneP{display:flex;gap:6px;align-items:center;justify-content:center;margin-top:4px;font-size:14px;color:#cfd8d6}#gateP .aloneP button{min-height:44px;padding:4px 12px;font-size:14px}#gateP .aloneP button:only-child{border:0;background:none;color:#cfd8d6;text-decoration:underline;text-underline-offset:3px}#gateP button.big small{display:block;margin:1px 0 0;font:600 13px/1.3 system-ui;letter-spacing:0;text-transform:none;color:#4a3208;opacity:1}#gateP .citiesP button span:first-child{text-align:left}
 @media(orientation:landscape) and (max-height:520px){#gateP>div.wideP{width:min(760px,100%);display:grid;grid-template-columns:1fr 1.15fr;gap:4px 24px;align-items:center}#gateP>div.wideP .citiesP{max-height:calc(100vh - 30px);overflow:auto;margin:0}}`;
   document.head.append(css);
 
   let timer = 0;
   // enter(code, people) goes in; friends() shows the old page with a code of your own.
-  function gate(box, { enter, friends, name }) {
+  function gate(box, { enter, friends, offline, name }) {
     clearTimeout(timer);
+    const alone = el('div', 'aloneP');
+    alone.append(
+      go('Play offline', () => {
+        alone.replaceChildren(
+          el('span', '', 'Bots:'),
+          ...[
+            ['Apprentice', 'Easy'],
+            ['Experienced', 'Medium'],
+            ['Elite', 'Hard'],
+          ].map(([k, n]) =>
+            go(n, () => {
+              clearTimeout(timer);
+              offline(k, n);
+            }),
+          ),
+        );
+      }),
+    );
     const left = el('div'),
       rows = el('div', 'citiesP'),
       main = go('', play, 'big'),
@@ -136,7 +158,7 @@ window.ONLINE = (() => {
         if (!list) await cities();
         const r = window.SUNFALL_DOWN
           ? { ok: true, code: FIXED[0].code, n: 0 }
-          : await ask('/play' + (best() ? '?want=' + best().code : ''));
+          : await ask('/play' + about());
         if (!r.ok || !r.code) throw Error();
         enter(r.code, r.n);
       } catch {
@@ -199,6 +221,7 @@ window.ONLINE = (() => {
         clearTimeout(timer);
         friends();
       }),
+      alone,
     );
     card.append(left, rows);
     box.replaceChildren(card);
@@ -215,7 +238,9 @@ window.ONLINE = (() => {
       timer = setTimeout(again, 12000);
     };
     again();
+    press = play;
   }
+  let press = null;
   // This city is full: the server knows another one.
   async function other(code) {
     try {
@@ -491,6 +516,7 @@ window.ONLINE = (() => {
   }
   return {
     on: !!AT,
+    press: () => press?.(),
     ready,
     isPublic,
     nameOf,

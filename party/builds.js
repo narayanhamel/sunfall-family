@@ -1069,6 +1069,16 @@ body[data-left=yes] #joy{left:auto!important;right:calc(12px + env(safe-area-ins
     chosen,
     school,
     named: named_,
+    // For who never chose anything: the first named build of every hero.
+    recommend() {
+      try {
+        if (localStorage.getItem(RUNES)) return;
+      } catch {}
+      C.namedBuilds.forEach((l, c) => (picks[c] = l[0].runes.slice()));
+      savedPaladin = true;
+      keep(RUNES, picks);
+      barKey = padKey = '';
+    },
     built,
     auto,
     cast,

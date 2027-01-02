@@ -259,7 +259,7 @@ window.HOME = (() => {
 #home header{display:flex;align-items:center;gap:8px;min-height:44px}#home header h2{flex:1;white-space:nowrap}#home input{height:44px;width:128px;margin:0;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:600 14px system-ui;touch-action:manipulation;user-select:text}
 #home .bank{display:flex;align-items:center;gap:7px;height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:#241c0ccc;color:var(--gold);font:700 18px Georgia,serif;white-space:nowrap}#home .bank small{all:unset;font:600 12px system-ui;color:#e4d3a4}#home .bank i{font-style:normal}
 #home .main{flex:1;min-height:0;display:grid;grid-template-columns:94px minmax(200px,1fr) minmax(300px,344px);gap:12px}
-#home .heroes{display:grid;grid-template-rows:repeat(3,1fr);gap:8px;min-height:0}#home .heroes button{position:relative;padding:0;overflow:hidden;min-height:0;background-size:300% auto;background-position:var(--pos) 40%}#home .heroes button:before{content:'';position:absolute;inset:0;background:linear-gradient(#0716271a 30%,#050e19e8)}#home .heroes canvas{position:absolute;left:50%;top:0;height:82%;transform:translateX(-50%)}#home .heroes span{position:absolute;left:0;right:0;bottom:4px;font:600 12.5px system-ui;text-shadow:0 1px 3px #000}#home .heroes [aria-pressed=true]{border:2px solid var(--gold);box-shadow:0 0 14px #ffcf5c55}#home .heroes [aria-pressed=false]{filter:saturate(.75) brightness(.8)}
+#home .guide{max-width:760px}#home .guide h3{margin:12px 0 4px;color:#ffe08f;font:400 19px Georgia,serif}#home .guide ul{margin:0;padding-left:19px}#home .guide li{margin:4px 0;line-height:1.45}#home .guide .act{margin:16px 0}#home .heroes{display:grid;grid-template-rows:repeat(3,1fr);gap:8px;min-height:0}#home .heroes button{position:relative;padding:0;overflow:hidden;min-height:0;background-size:300% auto;background-position:var(--pos) 40%}#home .heroes button:before{content:'';position:absolute;inset:0;background:linear-gradient(#0716271a 30%,#050e19e8)}#home .heroes canvas{position:absolute;left:50%;top:0;height:82%;transform:translateX(-50%)}#home .heroes span{position:absolute;left:0;right:0;bottom:4px;font:600 12.5px system-ui;text-shadow:0 1px 3px #000}#home .heroes [aria-pressed=true]{border:2px solid var(--gold);box-shadow:0 0 14px #ffcf5c55}#home .heroes [aria-pressed=false]{filter:saturate(.75) brightness(.8)}
 #home .stage{position:relative;min-height:0;overflow:hidden;border:1px solid var(--line);border-radius:8px;background-size:auto 165%;background-position:var(--pos) 38%}#home .stage:before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,#07122000,#060d17d9 82%)}#home .stage canvas{position:absolute;inset:0;width:100%;height:100%}
 #home .stage .cap2{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 9px;text-align:center;background:linear-gradient(#0000,#050c14e6)}#home .stage .corner{position:absolute;top:8px;min-width:44px;background:#0a141dcc}#home .stage .q{left:8px;font:700 18px Georgia,serif}#home .stage .a{right:8px;font-size:12.5px}
 #home .side{display:flex;flex-direction:column;gap:8px;min-height:0}#home .side>*{flex:none}
@@ -492,7 +492,7 @@ window.HOME = (() => {
       next = K.AURA[i + 1];
     put(
       st,
-      go('?', () => howTo(st), 'corner q'),
+      go('?', () => show('guide'), 'corner q'),
       go(
         LIGHT.auraOn() ? 'Swirls on' : 'Swirls off',
         () => {
@@ -515,7 +515,7 @@ window.HOME = (() => {
         ),
       ),
     );
-    st.querySelector('.q').setAttribute('aria-label', 'How it works');
+    st.querySelector('.q').setAttribute('aria-label', 'Guide');
     st.querySelector('.cap2 .serif').style.cssText = 'font-size:18px;color:#ffe08f';
     const lvl = go('', () => show('tree'), 'lvl' + (free ? ' call' : ''));
     const pin = K.badge(r.level);
@@ -583,33 +583,62 @@ window.HOME = (() => {
         ),
       ),
     );
-    let first = false;
-    try {
-      first = !localStorage.getItem('sunfall.home.how') && !D.all.games;
-    } catch {}
-    if (first) howTo(st);
   }
-  function howTo(box) {
-    box.querySelector('.sheet')?.remove();
-    const l = el('ol');
+  // Everything there is to know, for who wants to know it. Nobody has to open this.
+  const GUIDE = [
     [
+      'Light',
       'Walk over light to pick it up. Every kill gives you 1.',
-      'At 25 light you become a god, and the whole city hunts you.',
-      'When you die, half of your light lies on the ground.',
-    ].forEach((t, i) => l.append(put(el('li'), el('b', '', i + 1), el('span', '', t))));
-    const s = put(
-      el('div', 'sheet'),
-      el('h3', '', 'How it works'),
-      l,
-      el('p', 'dim', 'Others see your light up to 10. Above that they only see 10+.'),
-      go('Got it', () => {
-        try {
-          localStorage.setItem('sunfall.home.how', '1');
-        } catch {}
-        s.remove();
-      }),
-    );
-    box.append(s);
+      'Light comes up in three places that move: on a bridge, on a roof and in the tunnels. The arrows point to them.',
+      'When you die, half of your light lies on the ground. Anybody can take it.',
+      'Others see your light up to 10. Above that they only see 10+.',
+    ],
+    [
+      'Becoming a god',
+      'At 25 light you become a god, with a power of your own.',
+      'The first minute you are at your strongest. After that your light burns away, faster and faster, and you lose your armour.',
+      'The whole city hunts you. No light left: you are a mortal again.',
+      'Every time you become a god, 25 light is saved for good. Spend it in the shop.',
+    ],
+    [
+      'Growing in one life',
+      'At 5, 10, 15 and 20 light you choose an upgrade. Choose them before the game under Upgrade path, and nothing interrupts you.',
+      'You lose them when you die.',
+    ],
+    [
+      'Your hero',
+      'Mage: strong from far away, weak up close.',
+      'Knight: walks in, blocks and stays standing.',
+      'Paladin: fast with a bow, and heals himself.',
+      'You gain levels by playing and never lose them. Each level gives a point for the hero tree: many very small steps.',
+    ],
+    [
+      'Builds and runes',
+      'You take three runes into the city. A named build is a set of three that works well together.',
+      'Skills aim by themselves. Hold and drag a button to aim it yourself.',
+    ],
+    [
+      'Relics',
+      'You wear one relic, it helps you until you are a god.',
+      'After a crazy run you get a legendary one. It lasts one life.',
+    ],
+    [
+      'Staying alive',
+      'Low on health? The button that heals you lights up.',
+      'Walk sideways: many attacks can be dodged.',
+      'Put up a wall behind you and walk on. Stairs, roofs and tunnels are good ways out.',
+      'You heal when nobody has hit you for a while.',
+    ],
+  ];
+  function guidePage() {
+    const box = el('div', 'scroll guide');
+    for (const [name, ...lines] of GUIDE) {
+      const q = el('section');
+      q.append(el('h3', '', name), put(el('ul'), ...lines.map(x => el('li', '', x))));
+      box.append(q);
+    }
+    if (typeof FIRST !== 'undefined') box.append(go('Play the tutorial again', () => FIRST.choose(), 'act'));
+    page.replaceChildren(head('Guide'), box);
   }
   // v54: choose now what you want at 5, 10, 15 and 20 light, and nothing interrupts you in the fight.
   function pathPage() {
@@ -1149,6 +1178,7 @@ window.HOME = (() => {
     shop: shopPage,
     deeds: deedPage,
     gear: gearPage,
+    guide: guidePage,
   };
   function paintRail() {
     const n = waiting(),
@@ -1156,7 +1186,7 @@ window.HOME = (() => {
         const b = go('', () => show(k));
         put(b, icon(ICON[i || k]), x);
         if (k === 'quests' && n) put(b, el('span', 'badge', n));
-        if (view === k || (['tree', 'path', 'relic'].includes(view) && k === 'home'))
+        if (view === k || (['tree', 'path', 'relic', 'guide'].includes(view) && k === 'home'))
           b.setAttribute('aria-current', 'page');
         return b;
       };
@@ -1278,6 +1308,8 @@ window.HOME = (() => {
     told,
     waiting,
     show,
+    // The card of a hero, for the first page a new player sees.
+    heroCard: (c, f) => put(scene(go('', f), c), figure(c, worn(c), 220)),
     saved: () => saved(load()),
     title: () => load().title,
     get view() {
