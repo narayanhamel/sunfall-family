@@ -6970,6 +6970,17 @@ function ahead(s, b, lead) {
   return { x: b.x, y: b.y, z: b.z };
 }
 
+// The house whose stairs a bot can use. City Hall is a sanctuary where bots may not enter, so its roof is reached
+// and left over the bridge, by the stairs of the Trade house next door. The same for who stands on a bridge.
+function stairHouse(a) {
+  const h = home(a);
+  if (h === hall) return homes[0];
+  if (h || !span(a)) return h;
+  return homes
+    .filter(o => o !== hall)
+    .sort((u, v) => D(a, stairs(u, 0)) - D(a, stairs(v, 0)))[0];
+}
+
 // Walk towards a point on any floor. Returns true when the bot just changed floor.
 function pursue(s, a, q) {
   const t = s.time;
@@ -6981,7 +6992,7 @@ function pursue(s, a, q) {
       if (hatch(a) && a.lock + 1.5 < t && enter(s, a, a.z === -1 ? 1 : -1)) return true;
     } else {
       const up = a.z < q.z && home(q) && (!a.z || home(a) === home(q)),
-        h = up ? home(q) : home(a);
+        h = stairHouse(up ? q : a);
       if (h) goal = stairs(h, up ? a.z : a.z - 1);
       if ((!h || D(a, goal) < 0.9) && a.lock + 0.4 < t && enter(s, a, up ? 1 : -1)) return true;
     }
@@ -7793,7 +7804,7 @@ function plan(s, a, objective = null) {
   } else if (!s.party && !b && !a.z && hatch(a) && a.lock + 6 < t && a.id % 3 === 0 && enter(s, a, -1))
     return;
   else if (!s.party && a.z > 0 && !b) {
-    const h = home(a);
+    const h = stairHouse(a);
     if (h && enter(s, a, -1)) return;
     a.goal = h ? { ...stairs(h, a.z - 1), z: a.z } : { x: a.x - 3, y: a.y, z: a.z };
   }

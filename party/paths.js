@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '62.6 party 0.16',
+  const VERSION = '62.7 party 0.17',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -709,6 +709,12 @@ const PATHS = (() => {
 
   // ---------------------------------------------------------------- patch notes
   const news = [
+    [
+      'v62.7 Over the Bridge',
+      [
+        'Bots no longer get stuck at the stairs on the roof of City Hall. They may not enter City Hall, so they now leave over the bridge to the Trade house.',
+      ],
+    ],
     [
       'v62.6 Light Brush',
       [
