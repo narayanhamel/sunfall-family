@@ -1236,6 +1236,26 @@ window.PARTY = (() => {
     }
     if (works.length > 4000) works.splice(0, 1000);
   })();
+  // Eight times to our own server and back. Slow here too: then it is the internet of this phone. Fast: then it is the way between the two.
+  let serverTimes = null;
+  async function timeServer() {
+    if (!window.SUNFALL_SERVER) return;
+    const l = [];
+    for (let i = 0; i < 8; i++) {
+      const t = performance.now();
+      try {
+        await window.fetch(window.SUNFALL_SERVER + '/?' + t, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(4000),
+        });
+        l.push(Math.round(performance.now() - t));
+      } catch {
+        l.push(4000);
+      }
+      await new Promise(y => setTimeout(y, 250));
+    }
+    serverTimes = l;
+  }
   let told = false,
     countedPics = 0;
   setInterval(() => {
@@ -1269,6 +1289,11 @@ window.PARTY = (() => {
       jit: Math.round((n.jitter || 0) * 1000),
       host: NET.hosting ? 1 : 0,
       way: NET.hosting ? '' : NET.line()?.conn.relay ? 'server' : n.path,
+      // How good is the line of this phone itself? kind of internet, both ends, and on a bad line the time to our own server and back.
+      line: NET.hosting
+        ? undefined
+        : [navigator.connection?.type || navigator.connection?.effectiveType || '', n.ends, n.over, n.bare],
+      srv: NET.hosting ? undefined : serverTimes,
       pics: NET.hosting ? 0 : Math.round((n.packets - (countedPics || n.packets)) / 30),
       moves,
       n: s.players.filter(a => a.hp > 0 && a.z === p.z && C.D(a, p) < 14).length,
@@ -1277,6 +1302,7 @@ window.PARTY = (() => {
     };
     if (oops && oops.length) o.oops = oops;
     countedPics = n.packets;
+    if (!NET.hosting && ((n.jitter || 0) > 0.15 || n.loss > 0.05)) timeServer();
     own.push(o);
     if (own.length > 600) own.shift();
     put2('own', own);

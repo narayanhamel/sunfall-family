@@ -2050,12 +2050,17 @@ const NET = (() => {
         by.set(v.id, v);
         if (v.type === 'candidate-pair' && v.nominated && v.state === 'succeeded') pair = v;
       });
-      if (pair)
-        stats.path = [pair.localCandidateId, pair.remoteCandidateId].some(
-          i => by.get(i)?.candidateType === 'relay',
-        )
+      if (pair) {
+        const kind = i => by.get(i)?.candidateType || '?';
+        stats.path = [pair.localCandidateId, pair.remoteCandidateId].some(i => kind(i) === 'relay')
           ? 'relay'
           : 'direct';
+        // Both ends, what it travels over, and the time there and back of the line itself, without our own work in it.
+        stats.ends = kind(pair.localCandidateId) + '>' + kind(pair.remoteCandidateId);
+        stats.over =
+          by.get(pair.localCandidateId)?.networkType || by.get(pair.localCandidateId)?.protocol || '';
+        stats.bare = Math.round((pair.currentRoundTripTime || 0) * 1000);
+      }
     } catch {}
   }, 4000);
   const change = (k, v) => {
