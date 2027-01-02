@@ -1236,7 +1236,8 @@ window.PARTY = (() => {
     }
     if (works.length > 4000) works.splice(0, 1000);
   })();
-  let told = false;
+  let told = false,
+    countedPics = 0;
   setInterval(() => {
     if (!playing || waits.length < 60) {
       return;
@@ -1267,12 +1268,15 @@ window.PARTY = (() => {
       loss: +(n.loss || 0).toFixed(3),
       jit: Math.round((n.jitter || 0) * 1000),
       host: NET.hosting ? 1 : 0,
+      way: NET.hosting ? '' : NET.line()?.conn.relay ? 'server' : n.path,
+      pics: NET.hosting ? 0 : Math.round((n.packets - (countedPics || n.packets)) / 30),
       moves,
       n: s.players.filter(a => a.hp > 0 && a.z === p.z && C.D(a, p) < 14).length,
       z: p.z,
       god: p.ascended ? 1 : 0,
     };
     if (oops && oops.length) o.oops = oops;
+    countedPics = n.packets;
     own.push(o);
     if (own.length > 600) own.shift();
     put2('own', own);

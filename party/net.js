@@ -210,6 +210,7 @@ const NET = (() => {
           if (w.fast.bufferedAmount > 30000) return false;
           w.fast.send(u);
         } else {
+          if (conn.photo) return conn.photo(u, whole);
           if ((conn.dataChannel?.bufferedAmount || 0) > 40000) return false;
           conn.send(u);
         }
@@ -248,7 +249,8 @@ const NET = (() => {
     else conn.on('open', ready);
     return w;
   }
-  // The best line to a page, if it is alive.
+  // The best line to a page, if it is alive. Our own relay is only for when there is nothing else, also when it is the newer one.
+  const relaying = w => (w.conn.relay ? 1 : 0);
   const live = id => {
     let best = null;
     if (id)
@@ -257,14 +259,23 @@ const NET = (() => {
           w.id === id &&
           w.open() &&
           now() - w.heard < LIVE &&
-          (!best || w.heard > best.heard + 1000 || (w.born > best.born && w.heard > best.heard - 1000))
+          (!best ||
+            relaying(w) < relaying(best) ||
+            (relaying(w) === relaying(best) &&
+              (w.heard > best.heard + 1000 || (w.born > best.born && w.heard > best.heard - 1000))))
         )
           best = w;
     return best;
   };
   const lineTo = id => {
     let best = null;
-    for (const w of wires) if (w.id === id && w.open() && (!best || w.heard > best.heard)) best = w;
+    for (const w of wires)
+      if (
+        w.id === id &&
+        w.open() &&
+        (!best || relaying(w) < relaying(best) || (relaying(w) === relaying(best) && w.heard > best.heard))
+      )
+        best = w;
     return best;
   };
   const others = () => {
@@ -276,7 +287,7 @@ const NET = (() => {
         w.info &&
         w.open() &&
         now() - w.heard < LIVE &&
-        !(o.get(w.id)?.heard > w.heard)
+        !(o.has(w.id) && (relaying(o.get(w.id)) < relaying(w) || o.get(w.id).heard > w.heard))
       )
         o.set(w.id, w);
     return [...o.values()];
@@ -558,7 +569,8 @@ const NET = (() => {
     outbox = new Map(); // peer -> Map(other id -> what has to go)
   let relayFull = 0,
     relayAt = -1e9,
-    needed = false; // direct did not work before: next time at once
+    needed = false, // direct did not work before: next time at once
+    better2 = 0;
   const pack = d =>
       typeof d === 'string'
         ? 's' + d
@@ -575,12 +587,26 @@ const NET = (() => {
     const box = outbox.get(p);
     box.has(id) ? box.get(id).push(x) : box.set(id, [x]);
   }
+  // Every parcel has a number and the other side says which one it got. With three on their way the line is full: then a picture is
+  // left out instead of waiting in a queue. An old picture is worth nothing, and a queue only grows.
+  const ROOM = 3;
   setInterval(() => {
+    for (const [p, all] of relayed)
+      for (const [id, c] of all)
+        if (c.shot) {
+          post(p, id, c.shot);
+          c.shot = null;
+        }
     for (const [p, box] of outbox) {
       outbox.delete(p);
-      if (!p.destroyed && socketOpen(p)) p.socket.send({ type: 'RELAY', payload: [...box] });
+      if (p.destroyed || !socketOpen(p)) continue;
+      for (const [id, l] of box) {
+        const c = relayed.get(p)?.get(id);
+        if (c) l.push('n' + ++c.sent + '|' + c.got);
+      }
+      p.socket.send({ type: 'RELAY', payload: [...box] });
     }
-  }, 80);
+  }, 60);
   function relayLine(p, id, caller) {
     const on = {},
       emit = (k, v) => {
@@ -596,8 +622,25 @@ const NET = (() => {
       dataChannel: {
         readyState: 'open',
         get bufferedAmount() {
-          return p.socket?._socket?.bufferedAmount || 0;
+          return c.sent - c.seen > ROOM * 4 ? 1e6 : p.socket?._socket?.bufferedAmount || 0;
         },
+      },
+      sent: 0,
+      seen: 0,
+      got: 0,
+      told: 0,
+      shot: null,
+      photo(u, whole) {
+        if (!c.open) return false;
+        if (whole) {
+          if (c.sent - c.seen > ROOM * 2) return false;
+          c.shot = null;
+          c.send(u);
+          return true;
+        }
+        if (c.sent - c.seen > ROOM) return false;
+        c.shot = pack(u);
+        return true;
       },
       on: (k, f) => {
         (on[k] ??= []).push(f);
@@ -621,6 +664,16 @@ const NET = (() => {
             emit('open');
           }
         } else if (x === 'x') c.close(true);
+        else if (x[0] === 'n') {
+          const [n, seen] = x.slice(1).split('|').map(Number);
+          c.got = Math.max(c.got, n);
+          c.seen = Math.max(c.seen, seen);
+          // Nothing to say myself? The other side still has to know it arrived.
+          if (n - c.told >= 2) {
+            c.told = n;
+            post(p, id, 'k');
+          }
+        } else if (x === 'k') return;
         else emit('data', unpack(x));
       },
     };
@@ -658,7 +711,7 @@ const NET = (() => {
   function detour(t) {
     if (!ours() || !wanted || hosting || relayFull || !meeting() || live(city.host)) return;
     if (
-      t - Math.max(begun, city.host ? heard : 0) < (needed ? 900 : 4500) ||
+      t - Math.max(begun, city.host ? heard : 0) < (needed ? 900 : 8000) ||
       t - relayAt < (needed ? 2500 : 8000)
     )
       return;
@@ -1454,8 +1507,19 @@ const NET = (() => {
           peer.disconnect();
         } catch {}
       tellStage();
+      if (!hosting && city.host) {
+        const best = live(city.host);
+        if (best && !best.conn.relay && t - best.born > 1500) {
+          if (attached?.conn.relay) attach();
+          for (const w of [...wires]) if (w.conn.relay && w.id === city.host && w !== attached) w.end();
+        } else if (best && t - better2 > 15000) {
+          // On the relay: keep trying for a real line, in between.
+          better2 = t;
+          dial(city.host);
+        }
+      }
       for (const w of [...wires])
-        if (w.id && w.id > me && w.open() && t - w.born > 6000) {
+        if (w.id && w.id > me && w.open() && !w.conn.relay && t - w.born > 6000) {
           const b = live(w.id);
           if (b && b !== w && b.born < t - 3000) w.end();
         }
@@ -1487,7 +1551,17 @@ const NET = (() => {
   function decide(t, quiet) {
     if (quiet > (closedAt ? 250 : 1500)) tellMove('lost');
     const rest = roster.filter(q => q.id !== me && q.id !== city.host),
-      need = byeTo ? (byeTo === '?' ? 0 : 1300) : closedAt ? (rest.length ? CLOSED : 1500) : SILENT;
+      need = byeTo
+        ? byeTo === '?'
+          ? 0
+          : 1300
+        : closedAt
+          ? rest.length
+            ? CLOSED
+            : 1500
+          : attached?.conn.relay
+            ? 7000
+            : SILENT;
     // Whoever still hears the host is right: then it is only my own line that broke.
     const near = others().filter(
         w => w.id !== city.host && w.view && w.view.host === city.host && w.view.term === city.term,
