@@ -1,0 +1,15 @@
+{
+  // SUNFALL server. Put online by Cloudflare itself from the GitHub repository, folder "server".
+  "name": "sunfall",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "CITY", "class_name": "City" },
+      { "name": "LOBBY", "class_name": "Lobby" },
+      { "name": "PLAYER", "class_name": "Player" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["City", "Lobby", "Player"] }],
+  "observability": { "enabled": true }
+}
