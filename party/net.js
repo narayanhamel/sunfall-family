@@ -231,6 +231,7 @@ const NET = (() => {
     const ready = () => {
       if (over || w.greeted) return;
       w.greeted = true;
+      if (!hosting && !w.door) trace('line open', conn.relay ? 'server' : 'real');
       w.heard = now();
       quick();
       for (const [k, q] of dialing) if (q === w) dialing.delete(k);
@@ -261,7 +262,7 @@ const NET = (() => {
   // The best line to a page, if it is alive. Our own relay is only for when there is nothing else, also when it is the newer one.
   // A real line that proved to be bad comes after the relay for a while.
   const poor = new Map(); // id -> until when
-  const relaying = w => (w.conn.relay ? 1 : poor.get(w.id) > now() ? 2 : 0);
+  const relaying = w => (w.conn.relay ? 1 : w.dead || poor.get(w.id) > now() ? 2 : 0);
   const live = id => {
     let best = null;
     if (id)
@@ -753,7 +754,7 @@ const NET = (() => {
     rest = 90000,
     leave = 0;
   function judge(t) {
-    if (!ours() || !playing_() || relayFull || t - judged < 3000) return;
+    if (!smooth.judge || !ours() || !playing_() || relayFull || t - judged < 3000) return;
     judged = t;
     const w = attached;
     if (!w?.open() || w !== live(city.host)) return;
@@ -782,7 +783,10 @@ const NET = (() => {
     poor.set(city.host, t + 30000);
   }
   const playing_ = () => sock?.readyState === 1;
-  const onPoor = () => poor.get(city.host) > now() && !live(city.host)?.conn.relay;
+  const onPoor = () => {
+    const w = live(city.host) || lineTo(city.host);
+    return !!w && !w.conn.relay && (w.dead || poor.get(city.host) > now());
+  };
   function detour(t) {
     judge(t);
     if (!ours() || !wanted || hosting || relayFull || !meeting()) return;
@@ -1668,7 +1672,8 @@ const NET = (() => {
       // He is still there, only the line between us broke: go around instead of taking over.
       if (isHere(city.host) && quiet < 30000) {
         needed = true;
-        if (live(city.host) || lineTo(city.host)) poor.set(city.host, t + 60000);
+        // Only the lines that fell silent. A new one, on other internet for instance, gets its own chance.
+        for (const w of wires) if (w.id === city.host && !w.conn.relay && t - w.heard > 1500) w.dead = true;
         say('The line is bad. Finding another way…');
         return;
       }
@@ -2141,11 +2146,50 @@ const NET = (() => {
     internet = is;
     trace('internet', is);
     if (!code || is === 'none') return;
+    for (const w of wires) if (!w.conn.relay) w.dead = true;
+    poor.clear();
+    strikes = leave = before = 0;
+    stats.ends = '';
+    better2 = -1e9;
     try {
       door?.p?.disconnect();
     } catch {}
     refresh();
   });
+  // ---------------------------------------------------------------- how smooth it looks, not only how good the line is
+  // A mobile line is fine for seconds and then late once. Remember the late ones of the last 20 seconds, and look back that much further.
+  // The worst one does not count: once is an accident, twice is how this line is.
+  const spikeList = [],
+    smooth = { hold: true, judge: true };
+  function spikes(late, lag) {
+    const sec = Math.floor(now() / 1000);
+    if (!(spikeList.at(-1)?.[0] === sec)) spikeList.push([sec, 0]);
+    spikeList.at(-1)[1] = Math.max(spikeList.at(-1)[1], Math.min(lag, 0.22));
+    while (spikeList[0][0] < sec - 20) spikeList.shift();
+    const second = spikeList.map(q => q[1]).sort((a, b) => b - a)[1] || 0;
+    return hosting || !smooth.hold ? late : Math.max(late, second);
+  }
+  // What the player sees of it: how long the others stood still, how often they jumped, how often his own hero was pulled back.
+  const sight = { still: 0, freezes: 0, jumps: 0, pulls: 0 };
+  let clockWas = null,
+    stood = 0,
+    pulling = false;
+  function seen(off, room, clock, dt) {
+    if (clockWas !== null && Math.abs(clock - clockWas) > 0.3 && Math.abs(clock - clockWas) < 5)
+      sight.jumps++;
+    clockWas = clock;
+    if (room < 0.002) {
+      sight.still += dt;
+      if (stood < 0.05 && stood + dt >= 0.05) sight.freezes++;
+      stood += dt;
+    } else stood = 0;
+    return off;
+  }
+  function pulled(far) {
+    if (far > 0.5 && !pulling) sight.pulls++;
+    pulling = far > 0.3;
+    return far;
+  }
   // Straight from phone to phone, or by way of a relay on the internet?
   setInterval(async () => {
     try {
@@ -2182,6 +2226,11 @@ const NET = (() => {
   };
   const api = {
     stats,
+    spikes,
+    seen,
+    pulled,
+    sight,
+    smooth,
     host,
     join,
     fetch,

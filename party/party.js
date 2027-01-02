@@ -1294,6 +1294,14 @@ window.PARTY = (() => {
         ? undefined
         : [navigator.connection?.type || navigator.connection?.effectiveType || '', n.ends, n.over, n.bare],
       srv: NET.hosting ? undefined : serverTimes,
+      // What he saw: seconds the others stood still, freezes, jumps, times his own hero was pulled back, and how far we look back in ms.
+      see: [
+        +NET.sight.still.toFixed(2),
+        NET.sight.freezes,
+        NET.sight.jumps,
+        NET.sight.pulls,
+        Math.round(n.delay * 1000),
+      ],
       // What happened to the lines since the last entry.
       diary: NET.diary.splice(0),
       pics: NET.hosting ? 0 : Math.round((n.packets - (countedPics || n.packets)) / 30),
@@ -1304,6 +1312,7 @@ window.PARTY = (() => {
     };
     if (oops && oops.length) o.oops = oops;
     countedPics = n.packets;
+    NET.sight.still = NET.sight.freezes = NET.sight.jumps = NET.sight.pulls = 0;
     if (!NET.hosting && ((n.jitter || 0) > 0.15 || n.loss > 0.05)) timeServer();
     own.push(o);
     if (own.length > 600) own.shift();

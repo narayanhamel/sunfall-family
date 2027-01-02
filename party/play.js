@@ -61,7 +61,7 @@ function smoothing(w) {
   NET.stats.jitter = late;
   const want = Math.max(
     NET.hosting ? 0.045 : 0.07,
-    Math.min(0.3, late + (NET.stats.loss > 0.02 ? 0.08 : 0.045)),
+    Math.min(0.3, NET.spikes(late, now - w.time - q[0]) + (NET.stats.loss > 0.02 ? 0.08 : 0.045)),
   );
   NET.stats.delay += (want - NET.stats.delay) * (want > NET.stats.delay ? 0.12 : 0.02);
 }
@@ -92,7 +92,7 @@ function visualDraw(dt) {
       : latest.time - delay;
   if (visualClock === null || Math.abs(visualClock - target) > 0.35) visualClock = target;
   else {
-    const off = target - visualClock;
+    const off = NET.seen(target - visualClock, latest.time - visualClock, visualClock, dt);
     visualClock = Math.min(
       latest.time,
       visualClock + dt * (1 + (Math.abs(off) < 0.012 ? 0 : Math.max(-0.12, Math.min(0.12, off * 0.8)))),
@@ -3783,7 +3783,7 @@ function turn(t) {
     if (mode === 1 && p.hp > 0 && !s.players.some(o => o.bot && o.hp > 0)) finish(false);
     if (playing) {
       if (LAN) {
-        const off = Math.hypot(correctionX, correctionY),
+        const off = NET.pulled(Math.hypot(correctionX, correctionY)),
           decay = Math.exp(-dt * (1.1 + (u.x || u.y ? 0 : 2) + Math.max(0, off - 0.3) * 14));
         correctionX *= decay;
         correctionY *= decay;
