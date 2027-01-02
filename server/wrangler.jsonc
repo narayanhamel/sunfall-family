@@ -3,6 +3,8 @@
   "name": "sunfall",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
+  // What is typed in by hand in Cloudflare (the two secrets of the relay) stays when a new version goes online.
+  "keep_vars": true,
   "durable_objects": {
     "bindings": [
       { "name": "CITY", "class_name": "City" },

@@ -1,6 +1,6 @@
 // SUNFALL server on Cloudflare: the list of cities, the meeting point of every city, names with their savegames, and the relay.
 // It never runs the game: that is the phone of the host. Everything is split per city and per name, so it grows by itself.
-import { REGIONS, nameOf, FULL } from './lines.js';
+import { REGIONS, nameOf, FULL, about } from './lines.js';
 export { City } from './city.js';
 export { Lobby } from './lobby.js';
 export { Player } from './player.js';
@@ -21,17 +21,7 @@ const lobby = env => env.LOBBY.get(env.LOBBY.idFromName('all')),
   player = (env, name) => env.PLAYER.get(env.PLAYER.idFromName(name.toLowerCase()));
 const near = cf => (['NA', 'SA', 'OC'].includes(cf?.continent) ? 'US' : 'EU');
 
-// What the ping will be about, from the distance to the host. The page measures the real one.
-function guess(cf, q) {
-  const a = Number(cf?.latitude),
-    b = Number(cf?.longitude);
-  if (q.lat == null || q.lon == null || !cf?.latitude || !Number.isFinite(a + b)) return null;
-  const r = Math.PI / 180,
-    h =
-      Math.sin(((q.lat - a) * r) / 2) ** 2 +
-      Math.cos(a * r) * Math.cos(q.lat * r) * Math.sin(((q.lon - b) * r) / 2) ** 2;
-  return Math.round(15 + 2 * 6371 * Math.asin(Math.sqrt(h)) * 0.016);
-}
+const where = cf => ({ lat: Number(cf?.latitude) || null, lon: Number(cf?.longitude) || null });
 
 // Everybody who looks within the same three seconds gets the same list.
 let seen = { at: 0, list: null };
@@ -125,17 +115,23 @@ export default {
             code: q.code,
             name: nameOf(q.code),
             n: q.n,
-            about: q.n ? guess(request.cf, q) : null,
+            about: q.n ? about(where(request.cf), q) : null,
           })),
         });
       if (path === '/play') {
-        const r = REGIONS[url.searchParams.get('region')] ? url.searchParams.get('region') : near(request.cf);
+        const ask = url.searchParams,
+          r = REGIONS[ask.get('region')] ? ask.get('region') : near(request.cf),
+          pings = {};
+        for (const q of (ask.get('pings') || '').split(',').slice(0, 30)) {
+          const [c, ms] = q.split(':');
+          if (c && Number(ms) > 0) pings[c] = Number(ms);
+        }
         return json(
-          await lobby(env).play(
-            r,
-            (url.searchParams.get('not') || '').split(',').slice(0, 30),
-            url.searchParams.get('want'),
-          ),
+          await lobby(env).play(r, (ask.get('not') || '').split(',').slice(0, 30), {
+            ...where(request.cf),
+            lv: Number(ask.get('lv')) || null,
+            pings,
+          }),
         );
       }
       if (path === '/relay') return json({ iceServers: await ice(env) });

@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { FULL, STALE, REGIONS, lines, choose, isPublic } from './lines.js';
+import { FULL, STALE, REGIONS, lines, choose, recommend, about, isPublic } from './lines.js';
 
 // One for the whole game: which cities run, and how many people are in them.
 export class Lobby extends DurableObject {
@@ -9,6 +9,9 @@ export class Lobby extends DurableObject {
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS city (code TEXT PRIMARY KEY, n INTEGER, at INTEGER, lat REAL, lon REAL) WITHOUT ROWID',
     );
+    try {
+      this.sql.exec('ALTER TABLE city ADD COLUMN lv REAL');
+    } catch {} // it is there already
     this.all = new Map(
       this.sql
         .exec('SELECT * FROM city')
@@ -17,9 +20,17 @@ export class Lobby extends DurableObject {
     );
     this.coming = []; // who was just sent somewhere and is not counted there yet
   }
-  beat(code, n, lat, lon) {
+  // lv: the average hero level of the people in it. It stays in here, the list never shows it.
+  beat(code, n, lat, lon, lv) {
     if (!isPublic(code)) return;
-    const q = { code, n: Math.max(1, Math.min(FULL, n | 0)), at: Date.now(), lat, lon },
+    const q = {
+        code,
+        n: Math.max(1, Math.min(FULL, n | 0)),
+        at: Date.now(),
+        lat,
+        lon,
+        lv: lv > 0 && lv < 100 ? lv : null,
+      },
       was = this.all.get(code);
     // Somebody who was on his way has arrived.
     for (let i = was?.n || 0; i < q.n; i++) {
@@ -28,12 +39,28 @@ export class Lobby extends DurableObject {
     }
     this.all.set(code, q);
     this.sql.exec(
-      'INSERT OR REPLACE INTO city VALUES (?,?,?,?,?)',
+      'INSERT OR REPLACE INTO city (code, n, at, lat, lon, lv) VALUES (?,?,?,?,?,?)',
       code,
       q.n,
       q.at,
       lat ?? null,
       lon ?? null,
+      q.lv,
+    );
+  }
+  // The relay runs on the free plan and may never eat what the list and the logins need. So it has a budget per day (UTC).
+  // messages: what came in (20 of them count as one request), secs: how long a city had to stay awake for it.
+  spend(messages, secs) {
+    const day = new Date().toISOString().slice(0, 10),
+      kv = this.ctx.storage.kv;
+    let b = kv.get('relay');
+    if (b?.day !== day) b = { day, messages: 0, secs: 0 };
+    b.messages += messages;
+    b.secs += secs;
+    kv.put('relay', b);
+    return (
+      b.messages < (Number(this.env.RELAY_MESSAGES) || 1.2e6) &&
+      b.secs < (Number(this.env.RELAY_SECONDS) || 72000)
     );
   }
   gone(code) {
@@ -59,13 +86,21 @@ export class Lobby extends DurableObject {
       }),
     );
   }
-  // want: the city with the best ping for this page. It gets it, unless somebody else just took the last places.
-  play(region, not, want) {
+  // you: { lat, lon, lv, pings: { code: ms } }, as far as the page knows.
+  play(region, not, you = {}) {
     const { people, active } = this.view(),
-      code =
-        want && this.all.has(want) && !not.includes(want) && people(want) < FULL
-          ? want
-          : choose(lines(region, people, active), people, not);
+      running = active
+        .filter(c => !not.includes(c))
+        .map(c => {
+          const q = this.all.get(c);
+          return {
+            code: c,
+            n: people(c),
+            lv: q.lv,
+            ms: you.pings?.[c] ?? about(you, q) ?? (c.startsWith(region) ? 60 : 200),
+          };
+        }),
+      code = recommend(running, you) || choose(lines(region, people, active), people, [...not, ...active]);
     if (code) this.coming.push({ code, until: Date.now() + 25e3 });
     return { code, n: code ? this.all.get(code)?.n || 0 : 0 };
   }

@@ -26,6 +26,29 @@ export function lines(region, people, active) {
   return out.sort();
 }
 
+// What the ping will be about, from the distance between two places on earth.
+export function about(a, b) {
+  if (a?.lat == null || a.lon == null || b?.lat == null || b.lon == null) return null;
+  const r = Math.PI / 180,
+    h =
+      Math.sin(((b.lat - a.lat) * r) / 2) ** 2 +
+      Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
+  return Math.round(15 + 2 * 6371 * Math.asin(Math.sqrt(h)) * 0.016);
+}
+
+// The recommendation behind the Play button, never shown to anybody. Everybody goes where people are. Only when there is more than
+// one such city it looks which one fits: ping first, then the average hero level, then how busy it is.
+// c = { code, n, lv, ms }, you = { lv }. 10 ms further away counts as much as one level.
+const TOO_FAR = 150,
+  LEVELS = 15;
+export function recommend(cities, you) {
+  const near = cities.filter(c => c.n > 0 && c.n < FULL && (c.ms ?? 60) <= TOO_FAR),
+    room = near.filter(c => c.n <= ROOMY),
+    off = c => (you.lv && c.lv ? Math.min(LEVELS, Math.abs(c.lv - you.lv)) : 0),
+    cost = c => (c.ms ?? 60) / 10 + off(c) - c.n * 0.3;
+  return (room.length ? room : near).sort((a, b) => cost(a) - cost(b))[0]?.code || null;
+}
+
 // The Play button: where people are, but not so full that the next one has to wait. Otherwise the first empty city.
 export function choose(list, people, not = []) {
   const open = list.filter(c => people(c) < FULL && !not.includes(c)),

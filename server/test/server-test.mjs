@@ -58,7 +58,7 @@ assert.equal(l.cities.length, 10);
 assert.equal(l.cities[0].n, 7);
 assert.equal(l.cities[0].name, 'Europe 1');
 assert.equal((await get('/play?region=EU')).code, 'EU001');
-assert.equal((await get('/play?region=US')).code, 'US001');
+assert.equal((await get('/play?region=US&not=EU001')).code, 'US001');
 console.log('PASS list: only the host counts, Play goes where people are');
 
 // ---- one night viral: 700 people press Play, one after the other; each city has a host that reports
@@ -108,6 +108,26 @@ const left = l.cities.filter(c => c.code.startsWith('EU'));
 assert.equal(left.length, 6, 'lines ' + left.length);
 assert(left.every(c => c.n === 0));
 console.log('PASS everybody gone: back to 6 empty lines');
+
+// ---- the hidden recommendation: people first, then ping, then level; the list says nothing about levels
+const own = async (code, n, lv) => {
+  const q = page(code, P + code.toLowerCase(), 'k');
+  await q.until('OPEN');
+  q.send({ type: 'BEAT', payload: { n, lv } });
+  return q;
+};
+const one = await own('EU003', 2, 30);
+await wait(300);
+assert.equal((await get('/play?lv=1&pings=EU003:20')).code, 'EU003', 'one city with people: everybody goes there');
+assert.notEqual((await get('/play?region=EU&lv=1&pings=EU003:400')).code, 'EU003', 'too far away');
+const two = await own('EU004', 2, 2);
+await wait(300);
+assert.equal((await get('/play?lv=1&pings=EU003:20,EU004:25')).code, 'EU004', 'a beginner goes to the beginners');
+assert.equal((await get('/play?lv=28&pings=EU003:20,EU004:25')).code, 'EU003', 'an old hand to the old hands');
+assert(!JSON.stringify(await get('/cities')).includes('lv'));
+console.log('PASS recommendation: one city gets everybody, two cities split by level, and nobody sees it');
+one.ws.close();
+two.ws.close();
 
 // ---- names and savegames
 const N = 'Test ' + Math.random().toString(36).slice(2, 7);

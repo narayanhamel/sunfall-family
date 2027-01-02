@@ -59,7 +59,7 @@ export class City extends DurableObject {
   }
   async webSocketMessage(ws, text) {
     const me = ws.deserializeAttachment();
-    if (!me?.id || typeof text !== 'string' || text.length > 64000) return;
+    if (!me?.id || typeof text !== 'string' || text.length > 300000) return;
     let m;
     try {
       m = JSON.parse(text);
@@ -70,17 +70,42 @@ export class City extends DurableObject {
       if (me.door && isPublic(me.code))
         await this.env.LOBBY.get(this.env.LOBBY.idFromName('all')).beat(
           me.code,
-          Number(m.payload) || 1,
+          Number(m.payload?.n ?? m.payload) || 1,
           me.lat,
           me.lon,
+          Number(m.payload?.lv),
         );
       return;
     }
+    if (m.type === 'RELAY') return this.relay(ws, me, m.payload);
     if (!['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE'].includes(m.type) || typeof m.dst !== 'string')
       return;
     const to = this.find(m.dst);
     if (to) to.send(JSON.stringify({ type: m.type, src: me.id, dst: m.dst, payload: m.payload }));
     else if (m.type === 'OFFER') ws.send(JSON.stringify({ type: 'EXPIRE', src: m.dst, dst: me.id }));
+  }
+  // For phones that cannot reach each other: what they say goes through here. One message can hold something for several phones.
+  async relay(ws, me, list) {
+    if (!Array.isArray(list)) return;
+    const t = Date.now(),
+      day = Math.floor(t / 86400e3);
+    if (this.shut === day) {
+      ws.send('{"type":"RELAY-FULL"}');
+      return;
+    }
+    for (const q of list.slice(0, 20)) {
+      const to = typeof q?.[0] === 'string' && this.find(q[0]);
+      if (to) to.send(JSON.stringify({ type: 'RELAY', src: me.id, dst: q[0], payload: q[1] }));
+    }
+    this.count = (this.count || 0) + 1;
+    this.from ??= t;
+    if (this.count >= 400 || t - this.from > 60e3) {
+      const n = this.count,
+        secs = Math.min(600, (t - this.from) / 1000);
+      this.count = 0;
+      this.from = t;
+      if (!(await this.env.LOBBY.get(this.env.LOBBY.idFromName('all')).spend(n, secs))) this.shut = day;
+    }
   }
   async webSocketClose(ws) {
     const me = ws.deserializeAttachment();
