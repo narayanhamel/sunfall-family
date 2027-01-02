@@ -77,6 +77,20 @@ export class City extends DurableObject {
         );
       return;
     }
+    // Is this page still here? The heartbeat comes every 5 seconds from the page itself, so a page that hangs counts as gone.
+    if (m.type === 'WHO' && typeof m.payload === 'string') {
+      const q = this.find(m.payload),
+        at = q && (this.ctx.getWebSocketAutoResponseTimestamp(q)?.getTime() || q.deserializeAttachment().at);
+      ws.send(
+        JSON.stringify({
+          type: 'WHO',
+          src: m.payload,
+          dst: me.id,
+          payload: { age: q ? Date.now() - at : -1 },
+        }),
+      );
+      return;
+    }
     if (m.type === 'RELAY') return this.relay(ws, me, m.payload);
     if (!['OFFER', 'ANSWER', 'CANDIDATE', 'LEAVE', 'EXPIRE'].includes(m.type) || typeof m.dst !== 'string')
       return;
