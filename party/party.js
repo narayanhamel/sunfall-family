@@ -115,8 +115,9 @@ window.PARTY = (() => {
     if (!nameBox.hidden) return;
     const form = el('form'),
       box = el('input'),
-      hint =
-        'Played before? Type the same name and your progress comes back. Names and progress are saved on a public page, so a nickname is fine.',
+      hint = ONLINE.on
+        ? 'You play as a guest: your progress stays on this device. With a login it is saved for all your devices.'
+        : 'Played before? Type the same name and your progress comes back. Names and progress are saved on a public page, so a nickname is fine.',
       say = el('p', '', hint),
       ok = el('button', 'big', 'This is me');
     ok.type = 'submit';
@@ -149,6 +150,14 @@ window.PARTY = (() => {
         box.focus();
         return;
       }
+      if (ONLINE.on) {
+        ok.disabled = true;
+        const free = await ONLINE.free(v);
+        ok.disabled = false;
+        if (free) use(v);
+        else say.textContent = v + ' has a login. Is that you? Then log in. Otherwise choose another name.';
+        return;
+      }
       ok.disabled = true;
       ok.textContent = 'Looking for your savegame…';
       const q = await findSave(v);
@@ -176,7 +185,14 @@ window.PARTY = (() => {
       );
     };
     form.append(box, ok);
-    const page = put(el('div'), el('h1', '', 'SUNFALL'), el('p', 'ask', 'What is your name?'), form, say);
+    const page = put(
+      el('div'),
+      el('h1', '', 'SUNFALL'),
+      el('p', 'ask', 'What is your name?'),
+      form,
+      say,
+      ONLINE.on ? go('Log in', () => ONLINE.sheet()) : '',
+    );
     nameBox.replaceChildren(page);
     nameBox.hidden = false;
     setTimeout(() => box.focus(), 60);
@@ -238,6 +254,39 @@ window.PARTY = (() => {
     code = c;
     if (location.hash.slice(1) !== c) history.replaceState(null, '', '#' + c);
   }
+  // A city everybody can walk into: join when somebody is in it, otherwise this phone starts it.
+  function enter(c, people) {
+    if (!tidyName(get('name'))) {
+      askName(() => enter(c, people));
+      return;
+    }
+    keep(c);
+    gate.hidden = true;
+    awake();
+    NET.setName?.(get('name'));
+    tell('Going to ' + ONLINE.nameOf(c) + '…', 0);
+    const begin = () => NET.host(c, { mode: 'Mixed', bots: 14 }),
+      there = () => {
+        if (move.textContent.startsWith('Going to')) tell('');
+        pillNow();
+      };
+    (people ? NET.join(c).catch(begin) : begin()).then(there, there);
+    pillNow();
+  }
+  // Another city means a fresh page: one page lives in one city.
+  const leaveTo = c => {
+    history.replaceState(null, '', location.pathname + location.search + (c ? '#' + c : ''));
+    location.reload();
+  };
+  async function full() {
+    tell('This city is full. Finding another one…', 0);
+    const c = ONLINE.on && ONLINE.isPublic(code) ? await ONLINE.other(code) : null;
+    if (!c) {
+      tell('The city is full');
+      return;
+    }
+    leaveTo(c);
+  }
   function openCity(c) {
     if (!tidyName(get('name'))) {
       askName(() => openCity(c), c);
@@ -294,7 +343,11 @@ window.PARTY = (() => {
       gate.hidden = false;
     });
   }
-  function welcome() {
+  function welcome(friends) {
+    if (ONLINE.on && friends !== true) {
+      ONLINE.gate(gate, { enter, friends: () => welcome(true), name: () => tidyName(get('name')) });
+      return;
+    }
     const mine = get('mine'),
       last = get('last'),
       form = el('form'),
@@ -322,6 +375,11 @@ window.PARTY = (() => {
       el('p', '', 'Did you get a code?'),
       form,
     );
+    if (ONLINE.on)
+      card.append(
+        el('p'),
+        go('Back', () => welcome()),
+      );
     gate.replaceChildren(card);
     gate.hidden = false;
   }
@@ -400,39 +458,40 @@ window.PARTY = (() => {
       l.append(n);
       return l;
     };
-    const settings = NET.hosting
-      ? put(
-          el('div', 'row2'),
-          pick(
-            'Fighters in the city',
-            'fighters',
-            get('fighters') || 14,
-            [
-              [6, '6, small'],
-              [10, '10'],
-              [14, '14, full'],
-            ],
-            v => NET.setBots(Number(v)),
-          ),
-          pick(
-            'Bots are',
-            'mode',
-            get('mode') || 'Mixed',
-            [
-              ['Apprentice', 'Easy'],
-              ['Mixed', 'Mixed'],
-              ['Experienced', 'Normal'],
-              ['Elite', 'Hard'],
-            ],
-            v => NET.setMode(v),
-          ),
-        )
-      : '';
+    const settings =
+      NET.hosting && !ONLINE.isPublic(code)
+        ? put(
+            el('div', 'row2'),
+            pick(
+              'Fighters in the city',
+              'fighters',
+              get('fighters') || 14,
+              [
+                [6, '6, small'],
+                [10, '10'],
+                [14, '14, full'],
+              ],
+              v => NET.setBots(Number(v)),
+            ),
+            pick(
+              'Bots are',
+              'mode',
+              get('mode') || 'Mixed',
+              [
+                ['Apprentice', 'Easy'],
+                ['Mixed', 'Mixed'],
+                ['Experienced', 'Normal'],
+                ['Elite', 'Hard'],
+              ],
+              v => NET.setMode(v),
+            ),
+          )
+        : '';
     const right = put(
       el('div'),
       el('h2', '', 'Scan to join'),
-      el('div', 'code', code),
-      put(el('div', 'row2'), copy, share),
+      el('div', 'code', ONLINE.isPublic(code) ? ONLINE.nameOf(code) : code),
+      put(el('div', 'row2'), copy, share, ONLINE.on ? go('Another city', () => leaveTo('')) : ''),
       who,
       settings,
       el(
@@ -470,7 +529,15 @@ window.PARTY = (() => {
   function pillNow() {
     if (!pillEl?.isConnected && !pillEl?.lastChild) return;
     const n = humans().length,
-      t = !code ? 'No city' : good ? (n ? n + ' playing · Invite' : 'Invite') : 'Connecting…';
+      t = !code
+        ? 'No city'
+        : good
+          ? ONLINE.isPublic(code)
+            ? ONLINE.nameOf(code) + (n ? ' · ' + n + ' playing' : '')
+            : n
+              ? n + ' playing · Invite'
+              : 'Invite'
+          : 'Connecting…';
     if (pillEl.lastChild.textContent !== t) pillEl.lastChild.textContent = t;
     pillEl.firstChild.className = good ? 'ok' : '';
     pillEl.title = note;
@@ -610,7 +677,9 @@ window.PARTY = (() => {
       set('ping', pingOn() ? 'off' : 'on');
       repaint();
     }),
-    go('Admin: ' + (admin ? 'saving to GitHub' : 'off'), () => adminPage(repaint)),
+    ONLINE.on
+      ? go(ONLINE.account() ? 'Login: ' + ONLINE.account().name : 'Log in', () => ONLINE.accountPage(repaint))
+      : go('Admin: ' + (admin ? 'saving to GitHub' : 'off'), () => adminPage(repaint)),
     ...(own.length || reports.size
       ? [
           go('Collect reports here: ' + (collects() ? 'on' : 'off'), () => {
@@ -766,6 +835,7 @@ window.PARTY = (() => {
     return null;
   }
   async function findSave(name) {
+    if (ONLINE.on) return null;
     let best = newestByName().get(low(name)) || null;
     for (const o of await Promise.all([soon(5000, fromGitHub(name)), soon(5000, fromCity(name))]))
       if (goodSave(o) && low(o.name) === low(name) && better(o, best)) best = tidySave(o.id, o);
@@ -773,6 +843,7 @@ window.PARTY = (() => {
   }
   // Played on another device since? Then that progress comes in when you open the game, never in the middle of a fight.
   async function catchUp() {
+    if (ONLINE.on) return ONLINE.catchUp();
     const name = tidyName(get('name'));
     if (!name) return;
     for (const ask of [fromGitHub, fromCity]) {
@@ -791,7 +862,7 @@ window.PARTY = (() => {
     }
   }
   setInterval(() => {
-    if (!playing) return;
+    if (!playing || ONLINE.on) return;
     const o = mySave(),
       k =
         localStorage.getItem('sunfall.deeds.1') +
@@ -959,7 +1030,7 @@ window.PARTY = (() => {
   }
   const done = new Map();
   async function writeAway() {
-    if (!admin || writing || (!code && !reports.size)) return;
+    if (ONLINE.on || !admin || writing || (!code && !reports.size)) return;
     writing = true;
     try {
       if (NET.hosting) keepSave(id6, mySave());
@@ -1082,6 +1153,7 @@ window.PARTY = (() => {
     }
   }, 15000);
   const tellHost = (l, me) => {
+    if (ONLINE.isPublic(code)) return; // what your phone is, is no business of strangers
     try {
       NET.fetch('/report', { method: 'POST', body: JSON.stringify({ id: id6, me, l }) }).catch(() => {});
     } catch {}
@@ -1172,6 +1244,15 @@ window.PARTY = (() => {
       phones: [...reports].map(([id, o]) => ({ id, ...o })),
     });
   }
+  ONLINE.start({
+    mySave,
+    putBack,
+    KEEP,
+    tell,
+    tidy: tidyName,
+    name: () => tidyName(get('name')),
+    playing: () => playing,
+  });
   // ---------------------------------------------------------------- go
   $('name').value = get('name') || '';
   setInterval(() => {
@@ -1201,9 +1282,21 @@ window.PARTY = (() => {
       show(v);
       return;
     }
+    if (ONLINE.account()) {
+      tell('Your login name stays the same', 2500);
+      show(was);
+      return;
+    }
     if (nameTaken(v)) {
       tell(v + ' is already here', 2500);
       show(was);
+      return;
+    }
+    if (ONLINE.on && !(await ONLINE.free(v))) {
+      if (turn === asking) {
+        tell(v + ' has a login. Choose another name, or log in.', 3500);
+        show(was);
+      }
       return;
     }
     checkingName = true;
@@ -1269,6 +1362,10 @@ window.PARTY = (() => {
       sessionStorage.removeItem(KEY + 'start');
     } catch {}
     if (begin.length === 5 && tidyName(get('name'))) openCity(begin);
+    else if (c.length === 5 && ONLINE.on)
+      Promise.all([ONLINE.ready, ONLINE.isPublic(c) ? ONLINE.cities() : []]).then(([, l]) =>
+        ONLINE.isPublic(c) ? enter(c, l.find(q => q.code === c)?.n || 0) : visit(c),
+      );
     else if (c.length === 5) visit(c);
     else welcome();
     setTimeout(catchUp, 300);
@@ -1282,6 +1379,8 @@ window.PARTY = (() => {
   }
   return {
     entering,
+    full,
+    enter,
     writeAway,
     findSave,
     soul,

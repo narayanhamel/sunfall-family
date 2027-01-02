@@ -299,7 +299,20 @@ const NET = (() => {
   }
 
   // ---------------------------------------------------------------- the meeting point
-  const options = () => ({ debug: 0, ...OPTIONS }),
+  // With our own server every city has its own meeting point there, and that one knows at once when somebody is not in.
+  const ours = () => !!window.SUNFALL_SERVER && !window.SUNFALL_DOWN;
+  const place = c => {
+    if (!ours()) return OPTIONS;
+    const u = new URL(window.SUNFALL_SERVER);
+    return {
+      host: u.hostname,
+      port: Number(u.port) || (u.protocol === 'https:' ? 443 : 80),
+      secure: u.protocol === 'https:',
+      path: '/meet/' + c,
+      config: window.SUNFALL_ICE || { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] },
+    };
+  };
+  const options = () => ({ debug: 0, ...place(code) }),
     opts = { reliable: true, serialization: 'raw' };
   // A page that reconnects under its own number gets no greeting from the meeting point, so look at the line itself.
   const socketOpen = p => p?.open || p?.socket?._socket?.readyState === 1,
@@ -357,7 +370,7 @@ const NET = (() => {
       if (e.type === 'peer-unavailable') {
         const id = /peer (\S+)\s*$/.exec(e.message)?.[1],
           w = dialing.get(id);
-        if (id && !(w && now() - w.born < 3500)) {
+        if (id && (ours() || !(w && now() - w.born < 3500))) {
           absent.set(id, now());
           if (w && !answered(w)) w.end();
           tellStage();
@@ -460,7 +473,8 @@ const NET = (() => {
         for (const f of on[k] || []) f(v);
       },
       pc = new RTCPeerConnection(
-        peer?.options?.config || OPTIONS.config || { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] },
+        peer?.options?.config ||
+          place(code).config || { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] },
       ),
       dc = pc.createDataChannel('line', { negotiated: true, id: 100 });
     dc.binaryType = 'arraybuffer';
@@ -654,6 +668,56 @@ const NET = (() => {
     d.later(0);
   }
   const closeDoor = () => door?.close();
+  // The holder of the door tells the server how many people are in: at every change, and otherwise every 40 seconds.
+  let beatN = 0,
+    beatAtServer = -1e9;
+  setInterval(() => {
+    if (!hosting || !door?.held || !ours()) {
+      beatN = 0;
+      return;
+    }
+    const n = Math.min(12, guests().length + 1);
+    if (n === beatN && now() - beatAtServer < 40000) return;
+    try {
+      door.p.socket.send({ type: 'BEAT', payload: n });
+      beatN = n;
+      beatAtServer = now();
+    } catch {}
+  }, 1500);
+  // The real ping to a city you are not in: say hello to its host, three times there and back, and go away again.
+  function probe(c) {
+    return new Promise(yes => {
+      let p,
+        best = null,
+        left = 3;
+      const end = () => {
+          clearTimeout(limit);
+          try {
+            p?.destroy();
+          } catch {}
+          yes(best);
+        },
+        limit = setTimeout(end, 8000);
+      try {
+        p = new Peer(PREFIX + c.toLowerCase() + '-q' + rnd(9), { debug: 0, ...place(c), token: rnd(12) });
+        p.on('error', end);
+        p.on('open', () => {
+          const l = p.connect(PREFIX + c.toLowerCase(), opts),
+            ask = () => l.send('.e' + now().toFixed(1));
+          l.on('open', () => setTimeout(ask, 150));
+          l.on('close', end);
+          l.on('data', d => {
+            if (typeof d !== 'string' || d.slice(0, 2) !== '.E') return;
+            const ms = now() - Number(d.slice(2));
+            if (ms >= 0) best = best == null ? ms : Math.min(best, ms);
+            --left ? setTimeout(ask, 60) : end();
+          });
+        });
+      } catch {
+        end();
+      }
+    });
+  }
 
   // ---------------------------------------------------------------- who is host? Every page tells every line what it knows
   const guests = () => others().filter(w => w.view && w.view.host === me && w.view.term === city.term);
@@ -769,6 +833,11 @@ const NET = (() => {
     }
     const k = d[0],
       body = d.slice(1);
+    if (k === 'e') {
+      // Somebody on the first screen measures how far away this city is.
+      if (body.length < 30) w.say('E' + body);
+      return;
+    }
     if (k === 'p') {
       const q = body.split('|');
       w.view = { term: Number(q[1]), sil: Number(q[2]), host: q[3] || null, at: now() };
@@ -1790,6 +1859,7 @@ const NET = (() => {
     join,
     fetch,
     socket,
+    probe,
     handOver: id => handOver(id),
     watch: f => {
       watch = f;

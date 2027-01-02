@@ -392,7 +392,7 @@ $('enter').onclick = async () => {
         PARTY.entering(false);
       }
       if (r.status === 409) {
-        PARTY.tell('The city is full');
+        PARTY.full();
         return;
       }
       if (!r.ok) throw Error('Join rejected');
