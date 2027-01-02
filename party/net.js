@@ -44,7 +44,16 @@ const NET = (() => {
     reported = () => {},
     gather = () => ({}),
     nick = '',
-    trace = () => {};
+    diary = [],
+    look = null;
+  // What happened to the lines, for the test report.
+  const trace = (...l) => {
+    if (!/^(dial|spare|door error|meeting open)/.test(l[0])) {
+      diary.push([Date.now(), l.map(String).join(' ').slice(0, 60)]);
+      if (diary.length > 60) diary.shift();
+    }
+    look?.(...l);
+  };
   let city = { term: 0, host: null, name: '' },
     heard = 0,
     closedAt = 0,
@@ -250,7 +259,9 @@ const NET = (() => {
     return w;
   }
   // The best line to a page, if it is alive. Our own relay is only for when there is nothing else, also when it is the newer one.
-  const relaying = w => (w.conn.relay ? 1 : 0);
+  // A real line that proved to be bad comes after the relay for a while.
+  const poor = new Map(); // id -> until when
+  const relaying = w => (w.conn.relay ? 1 : poor.get(w.id) > now() ? 2 : 0);
   const live = id => {
     let best = null;
     if (id)
@@ -684,6 +695,7 @@ const NET = (() => {
   // Every page listens for who comes in this way.
   function ear(p, guest) {
     p.socket?.on('message', m => {
+      if (m.type === 'WHO') here.set(m.src, { at: now(), ok: m.payload?.age >= 0 && m.payload.age < 6500 });
       if (m.type === 'RELAY-FULL') {
         relayFull = Date.now();
         for (const c of [...(relayed.get(p)?.values() || [])]) c.close(true);
@@ -707,9 +719,81 @@ const NET = (() => {
       for (const c of [...(relayed.get(p)?.values() || [])]) c.close(true);
     });
   }
-  // Six seconds without a line while the host is there: then this way.
+  // Ask our server whether a page is still there. A bad line is no reason to start a second city: only when the host is really gone.
+  const here = new Map(); // id -> { at, ok }
+  let askedAt = -1e9;
+  function who(id) {
+    if (!ours() || !meeting() || now() - askedAt < 1200) return;
+    askedAt = now();
+    try {
+      peer.socket.send({ type: 'WHO', payload: id });
+    } catch {}
+  }
+  const isHere = id => !!here.get(id)?.ok && now() - here.get(id).at < 5000;
+  // Two cities with the same people: whoever was lost and is still somewhere is called over the relay as well.
+  let calledAt = -1e9;
+  function findLost(t) {
+    if (!ours() || relayFull || !meeting()) return;
+    for (const [id, at] of lostOnes) {
+      if (live(id) || t - at < 3000 || t - at > 600000) continue;
+      who(id);
+      if (!isHere(id) || t - calledAt < 9000) continue;
+      calledAt = t;
+      trace('relay to lost', id.slice(PREFIX.length));
+      wire(relayLine(peer, id, true), id);
+      return;
+    }
+  }
+  // Eight seconds without a line while the host is there: then this way.
+  // Is the line to the host good enough to play on? Twice in a row bad: go over our own server. Is that no better: back again, and leave it for a while.
+  let judged = 0,
+    strikes = 0,
+    changed = 0,
+    before = 0,
+    rest = 90000,
+    leave = 0;
+  function judge(t) {
+    if (!ours() || !playing_() || relayFull || t - judged < 3000) return;
+    judged = t;
+    const w = attached;
+    if (!w?.open() || w !== live(city.host)) return;
+    // Ping in ms, a missing percent counts as 15 ms, uneven arrival counts whole. The relay leaves out old pictures on purpose: that is not missing.
+    const score = (w.rtt || 0) + (w.conn.relay ? 0 : stats.loss * 1500) + stats.jitter * 1000;
+    if (w.conn.relay) {
+      if (before && t - changed > 12000) {
+        trace('relay', Math.round(score), 'was', Math.round(before));
+        if (score > before * 0.9) {
+          poor.delete(city.host);
+          leave = t + 180000;
+        } else {
+          poor.set(city.host, t + rest);
+          rest = Math.min(600000, rest * 2);
+        }
+        before = 0;
+      }
+      return;
+    }
+    strikes = score > 350 && t - w.born > 5000 ? strikes + 1 : 0;
+    if (strikes < 2 || t < leave) return;
+    strikes = 0;
+    before = score;
+    changed = t;
+    trace('bad line', Math.round(score), stats.ends || '');
+    poor.set(city.host, t + 30000);
+  }
+  const playing_ = () => sock?.readyState === 1;
+  const onPoor = () => poor.get(city.host) > now() && !live(city.host)?.conn.relay;
   function detour(t) {
-    if (!ours() || !wanted || hosting || relayFull || !meeting() || live(city.host)) return;
+    judge(t);
+    if (!ours() || !wanted || hosting || relayFull || !meeting()) return;
+    if (onPoor()) {
+      if (t - relayAt < 4000) return;
+      relayAt = t;
+      trace('relay beside', city.host.slice(PREFIX.length));
+      wire(relayLine(peer, city.host, true), city.host);
+      return;
+    }
+    if (live(city.host)) return;
     if (
       t - Math.max(begun, city.host ? heard : 0) < (needed ? 900 : 8000) ||
       t - relayAt < (needed ? 2500 : 8000)
@@ -1509,7 +1593,7 @@ const NET = (() => {
       tellStage();
       if (!hosting && city.host) {
         const best = live(city.host);
-        if (best && !best.conn.relay && t - best.born > 1500) {
+        if (best && !best.conn.relay && !onPoor() && t - best.born > 1500) {
           if (attached?.conn.relay) attach();
           for (const w of [...wires]) if (w.conn.relay && w.id === city.host && w !== attached) w.end();
         } else if (best && t - better2 > 15000) {
@@ -1537,7 +1621,8 @@ const NET = (() => {
       if (live(city.host)) {
         if (
           (sock && sock.readyState === 0 && t - sock.asked > 2500) ||
-          (attached !== live(city.host) && !attached?.open())
+          (attached !== live(city.host) &&
+            (!attached?.open() || (live(city.host).conn.relay && live(city.host).greeted)))
         )
           attach();
         else if (phase !== 'ok' && (!sock || (sock.readyState === 1 && phase === 'lost'))) tellMove('back');
@@ -1568,6 +1653,7 @@ const NET = (() => {
       ),
       heardBy = near.filter(w => w.view.sil + (t - w.view.at) < FRESH),
       hears = !byeTo && heardBy.length > 0;
+    if (!byeTo && quiet > 700) who(city.host);
     if (hears || quiet > 1500) {
       dial(city.host);
       if (!near.length) for (const q of rest) if (!live(q.id)) dial(q.id);
@@ -1577,6 +1663,16 @@ const NET = (() => {
       knock();
     }
     if (hears || quiet < need || t < sleepy) return;
+    if (!byeTo) {
+      who(city.host);
+      // He is still there, only the line between us broke: go around instead of taking over.
+      if (isHere(city.host) && quiet < 30000) {
+        needed = true;
+        if (live(city.host) || lineTo(city.host)) poor.set(city.host, t + 60000);
+        say('The line is bad. Finding another way…');
+        return;
+      }
+    }
     if (document.hidden && touch) return;
     // Nobody to ask, though there should be people: most likely it is me who is cut off. Wait longer, and claim less.
     const offline = navigator.onLine === false,
@@ -1616,6 +1712,7 @@ const NET = (() => {
         else if (!live(id) && !(t - (absent.get(id) || -1e9) < (t - at < 120000 ? 9000 : 30000))) dial(id);
       }
     }
+    findLost(t);
     door?.watch(t);
     if (alone && door?.refused && !door.held && t - knocked > 3000) {
       knocked = t;
@@ -2036,6 +2133,19 @@ const NET = (() => {
   addEventListener('online', () => {
     if (code) refresh();
   });
+  // From wifi to mobile data or back: every old line is dead, also those that do not know it yet.
+  let internet = navigator.connection?.type;
+  navigator.connection?.addEventListener?.('change', () => {
+    const is = navigator.connection.type;
+    if (is === internet || !is) return;
+    internet = is;
+    trace('internet', is);
+    if (!code || is === 'none') return;
+    try {
+      door?.p?.disconnect();
+    } catch {}
+    refresh();
+  });
   // Straight from phone to phone, or by way of a relay on the internet?
   setInterval(async () => {
     try {
@@ -2105,6 +2215,7 @@ const NET = (() => {
     settings: () => ({ ...settings }),
     away: () => !hosting && (phase !== 'ok' || !hostSeen),
     stage,
+    diary,
     get relayFull() {
       return Date.now() - relayFull < 3600e3;
     },
@@ -2143,7 +2254,7 @@ const NET = (() => {
     test: code => engine?.({ k: 'test', code }),
     debug: {
       set trace(f) {
-        trace = f;
+        look = f;
       },
       wires,
       dialing,

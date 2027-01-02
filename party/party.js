@@ -1294,6 +1294,8 @@ window.PARTY = (() => {
         ? undefined
         : [navigator.connection?.type || navigator.connection?.effectiveType || '', n.ends, n.over, n.bare],
       srv: NET.hosting ? undefined : serverTimes,
+      // What happened to the lines since the last entry.
+      diary: NET.diary.splice(0),
       pics: NET.hosting ? 0 : Math.round((n.packets - (countedPics || n.packets)) / 30),
       moves,
       n: s.players.filter(a => a.hp > 0 && a.z === p.z && C.D(a, p) < 14).length,
