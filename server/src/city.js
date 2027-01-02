@@ -70,10 +70,11 @@ export class City extends DurableObject {
       if (me.door && isPublic(me.code))
         await this.env.LOBBY.get(this.env.LOBBY.idFromName('all')).beat(
           me.code,
-          Number(m.payload?.n ?? m.payload) || 1,
+          Number(m.payload?.n ?? m.payload) || (m.payload?.srv ? 0 : 1),
           me.lat,
           me.lon,
           Number(m.payload?.lv),
+          !!m.payload?.srv,
         );
       return;
     }

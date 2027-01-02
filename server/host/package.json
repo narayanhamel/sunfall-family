@@ -1,0 +1,15 @@
+{
+  "name": "sunfall-host",
+  "private": true,
+  "description": "Runs SUNFALL cities on a server",
+  "scripts": {
+    "start": "node index.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "node-datachannel": "0.33.7",
+    "ws": "8.23.4"
+  }
+}

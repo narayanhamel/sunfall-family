@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { FULL, STALE, REGIONS, lines, choose, recommend, about, isPublic } from './lines.js';
+import { FULL, STALE, REGIONS, lines, choose, recommend, ready, about, isPublic } from './lines.js';
 
 // One for the whole game: which cities run, and how many people are in them.
 export class Lobby extends DurableObject {
@@ -12,6 +12,9 @@ export class Lobby extends DurableObject {
     try {
       this.sql.exec('ALTER TABLE city ADD COLUMN lv REAL');
     } catch {} // it is there already
+    try {
+      this.sql.exec('ALTER TABLE city ADD COLUMN srv INTEGER');
+    } catch {}
     this.all = new Map(
       this.sql
         .exec('SELECT * FROM city')
@@ -21,11 +24,13 @@ export class Lobby extends DurableObject {
     this.coming = []; // who was just sent somewhere and is not counted there yet
   }
   // lv: the average hero level of the people in it. It stays in here, the list never shows it.
-  beat(code, n, lat, lon, lv) {
+  // srv: a server of our own runs it (server/host). Such a city is open with nobody in it.
+  beat(code, n, lat, lon, lv, srv) {
     if (!isPublic(code)) return;
     const q = {
         code,
-        n: Math.max(1, Math.min(FULL, n | 0)),
+        n: Math.max(srv ? 0 : 1, Math.min(FULL, n | 0)),
+        srv: srv ? 1 : 0,
         at: Date.now(),
         lat,
         lon,
@@ -39,13 +44,14 @@ export class Lobby extends DurableObject {
     }
     this.all.set(code, q);
     this.sql.exec(
-      'INSERT OR REPLACE INTO city (code, n, at, lat, lon, lv) VALUES (?,?,?,?,?,?)',
+      'INSERT OR REPLACE INTO city (code, n, at, lat, lon, lv, srv) VALUES (?,?,?,?,?,?,?)',
       code,
       q.n,
       q.at,
       lat ?? null,
       lon ?? null,
       q.lv,
+      q.srv,
     );
   }
   // The relay runs on the free plan and may never eat what the list and the logins need. So it has a budget per day (UTC).
@@ -82,7 +88,7 @@ export class Lobby extends DurableObject {
     return Object.keys(REGIONS).flatMap(r =>
       lines(r, people, active).map(code => {
         const q = this.all.get(code);
-        return { code, n: here(code), lat: q?.lat ?? null, lon: q?.lon ?? null };
+        return { code, n: here(code), srv: q?.srv ? 1 : 0, lat: q?.lat ?? null, lon: q?.lon ?? null };
       }),
     );
   }
@@ -97,11 +103,16 @@ export class Lobby extends DurableObject {
             code: c,
             n: people(c),
             lv: q.lv,
+            srv: q.srv,
             ms: you.pings?.[c] ?? about(you, q) ?? (c.startsWith(region) ? 60 : 200),
           };
         }),
-      code = recommend(running, you) || choose(lines(region, people, active), people, [...not, ...active]);
+      code =
+        recommend(running, you) ||
+        ready(running) ||
+        choose(lines(region, people, active), people, [...not, ...active]);
     if (code) this.coming.push({ code, until: Date.now() + 25e3 });
-    return { code, n: code ? this.all.get(code)?.n || 0 : 0 };
+    const q = code && this.all.get(code);
+    return { code, n: q?.n || 0, srv: q?.srv ? 1 : 0 };
   }
 }

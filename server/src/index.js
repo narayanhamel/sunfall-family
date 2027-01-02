@@ -115,7 +115,8 @@ export default {
             code: q.code,
             name: nameOf(q.code),
             n: q.n,
-            about: q.n ? about(where(request.cf), q) : null,
+            srv: q.srv,
+            about: q.n || q.srv ? about(where(request.cf), q) : null,
           })),
         });
       if (path === '/play') {

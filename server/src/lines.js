@@ -49,6 +49,13 @@ export function recommend(cities, you) {
   return (room.length ? room : near).sort((a, b) => cost(a) - cost(b))[0]?.code || null;
 }
 
+// Nobody anywhere: then an empty city on a server of our own that is near enough, before a phone has to run one.
+export const ready = cities =>
+  cities
+    .filter(c => c.srv && !c.n && (c.ms ?? 60) <= TOO_FAR)
+    .sort((a, b) => Math.round(a.ms / 20) - Math.round(b.ms / 20) || (a.code < b.code ? -1 : 1))[0]?.code ||
+  null;
+
 // The Play button: where people are, but not so full that the next one has to wait. Otherwise the first empty city.
 export function choose(list, people, not = []) {
   const open = list.filter(c => people(c) < FULL && !not.includes(c)),
