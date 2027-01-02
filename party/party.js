@@ -274,7 +274,8 @@ window.PARTY = (() => {
       stuck = async () => {
         const l = await ONLINE.cities().catch(() => []);
         if (good || code !== c) return;
-        if (!l.find(q => q.code === c)?.n) return begin();
+        const q = l.find(q => q.code === c);
+        if (!q?.n && !q?.srv) return begin();
         tell('');
         gate.replaceChildren(
           put(
@@ -1449,7 +1450,7 @@ window.PARTY = (() => {
     if (begin.length === 5 && tidyName(get('name'))) openCity(begin);
     else if (c.length === 5 && ONLINE.on)
       Promise.all([ONLINE.ready, ONLINE.isPublic(c) ? ONLINE.cities() : []]).then(([, l]) =>
-        ONLINE.isPublic(c) ? enter(c, l.find(q => q.code === c)?.n || 0) : visit(c),
+        ONLINE.isPublic(c) ? enter(c, ONLINE.open(l.find(q => q.code === c))) : visit(c),
       );
     else if (c.length === 5) visit(c);
     else if (FIRST.needed()) FIRST.choose();

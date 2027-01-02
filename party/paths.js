@@ -1,7 +1,7 @@
 'use strict';
 // PATHS v15: saved lives, outfits, what defeated you, city statistics and the patch notes.
 const PATHS = (() => {
-  const VERSION = '64 party 0.24',
+  const VERSION = '64 party 0.25',
     L = LEGACY.data,
     make = (tag, cls, text) => {
       const e = document.createElement(tag);

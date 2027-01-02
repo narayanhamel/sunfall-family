@@ -83,6 +83,7 @@ window.ONLINE = (() => {
         const kind = c => (c.n >= full ? 2 : c.n ? 0 : 1),
           far = c => (c.code.startsWith(near) ? 0 : 1);
         if (kind(a) !== kind(b)) return kind(a) - kind(b);
+        if (!a.n && (a.srv || 0) !== (b.srv || 0)) return (b.srv || 0) - (a.srv || 0);
         if (!a.n) return far(a) - far(b) || a.code.localeCompare(b.code);
         return Math.round(msOf(a) / 10) - Math.round(msOf(b) / 10) || b.n - a.n;
       }),
@@ -92,6 +93,12 @@ window.ONLINE = (() => {
       Math.max(...[0, 1, 2].map(LIGHT.level)) +
       '&pings=' +
       [...pings].filter(([, q]) => q.ms != null).map(([c, q]) => c + ':' + Math.max(1, Math.round(q.ms)));
+  // Is there somebody to talk to: people, or a server of our own that runs it?
+  const open = c => c?.n || (c?.srv ? 1 : 0),
+    sameplace = c =>
+      list
+        .map(q => (q.srv && q.code.slice(0, 2) === c.code.slice(0, 2) ? pings.get(q.code)?.ms : null))
+        .find(v => v != null);
   const pings = new Map(); // code -> { at, ms }
   let measuring = false;
   async function measure(paint) {
@@ -101,7 +108,14 @@ window.ONLINE = (() => {
       await ready;
       const t = Date.now(),
         todo = list
-          .filter(c => c.n && !(t - (pings.get(c.code)?.at || 0) < 60000))
+          .filter(
+            // Of the empty cities on a server one is enough: they all stand in the same place.
+            (c, i, l) =>
+              (c.n ||
+                (c.srv &&
+                  i === l.findIndex(q => q.srv && !q.n && q.code.slice(0, 2) === c.code.slice(0, 2)))) &&
+              !(t - (pings.get(c.code)?.at || 0) < 60000),
+          )
           .sort((a, b) => (a.about ?? 999) - (b.about ?? 999))
           .slice(0, 6);
       await Promise.all(
@@ -160,7 +174,7 @@ window.ONLINE = (() => {
           ? { ok: true, code: FIXED[0].code, n: 0 }
           : await ask('/play' + about());
         if (!r.ok || !r.code) throw Error();
-        enter(r.code, r.n);
+        enter(r.code, open(r));
       } catch {
         sub.textContent = 'No answer. Try again, or choose a city.';
       }
@@ -191,21 +205,29 @@ window.ONLINE = (() => {
         ...q.map(c => {
           const b = go('', async () => {
               await ready;
-              enter(c.code, c.n);
+              enter(c.code, open(c));
             }),
-            m = pings.get(c.code)?.ms,
+            m = pings.get(c.code)?.ms ?? (c.srv ? sameplace(c) : undefined),
             ms = m ?? c.about;
           b.append(
             el('span', '', c.name),
             el(
               'span',
               c.n ? 'many busy' : 'many',
-              c.n == null ? '' : c.n >= full ? 'Full' : c.n ? c.n + ' of ' + full : 'Empty, you start it',
+              c.n == null
+                ? ''
+                : c.n >= full
+                  ? 'Full'
+                  : c.n
+                    ? c.n + ' of ' + full
+                    : c.srv
+                      ? 'Open'
+                      : 'Empty, you start it',
             ),
             el(
               'span',
               'ms',
-              c.n && ms != null ? (m == null ? '±' : '') + Math.max(1, Math.round(ms)) + ' ms' : '',
+              open(c) && ms != null ? (m == null ? '±' : '') + Math.max(1, Math.round(ms)) + ' ms' : '',
             ),
           );
           b.disabled = c.n >= full;
@@ -519,6 +541,7 @@ window.ONLINE = (() => {
     press: () => press?.(),
     ready,
     isPublic,
+    open,
     nameOf,
     gate,
     other,

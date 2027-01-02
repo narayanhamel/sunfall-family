@@ -113,7 +113,10 @@ const NET = (() => {
         return nav.maxTouchPoints > 0;
       }
     })();
+  // A server of our own that runs cities (server/host): always the best one there is.
+  const SERVER = 1000;
   function power() {
+    if (window.SUNFALL_HOST) return SERVER;
     const m = window.PARTY_POWER,
       est =
         (nav.hardwareConcurrency || 4) * 5 +
@@ -936,19 +939,23 @@ const NET = (() => {
   }
   const closeDoor = () => door?.close();
   // The holder of the door tells the server how many people are in: at every change, and otherwise every 40 seconds.
-  let beatN = 0,
+  let beatN = -1,
     beatAtServer = -1e9;
   setInterval(() => {
     if (!hosting || !door?.held || !ours()) {
-      beatN = 0;
+      beatN = -1;
       return;
     }
-    const n = Math.min(12, guests().length + 1);
-    if (n === beatN && now() - beatAtServer < 40000) return;
+    // Only people count, not a server that runs the city or waits to do so.
+    const n = Math.min(
+      12,
+      guests().filter(w => w.info?.power !== SERVER).length + (window.SUNFALL_HOST ? 0 : 1),
+    );
+    if (n === beatN && now() - beatAtServer < (window.SUNFALL_HOST ? 110000 : 40000)) return;
     try {
       const l = (news.people || []).map(a => a.lv).filter(v => v > 0),
         lv = l.length ? +(l.reduce((a, b) => a + b, 0) / l.length).toFixed(1) : null;
-      door.p.socket.send({ type: 'BEAT', payload: { n, lv } });
+      door.p.socket.send({ type: 'BEAT', payload: { n, lv, srv: window.SUNFALL_HOST ? 1 : undefined } });
       beatN = n;
       beatAtServer = now();
     } catch {}
@@ -1709,6 +1716,16 @@ const NET = (() => {
       return;
     }
     publish();
+    // A server is back: it takes the city over from this phone, as soon as it has had a line and a backup for a few seconds.
+    if (!window.SUNFALL_HOST && !handing) {
+      const q = live(roster.find(q => q.power > 900 && live(q.id))?.id);
+      if (!q) serverSince = 0;
+      else if (!(serverSince ||= t)) serverSince = t;
+      else if (t - serverSince > 4000 && t - movedAt > 20000) {
+        movedAt = t;
+        handOver(q.id);
+      }
+    }
     const alone = !guests().length;
     if (lostOnes.size && t - knockLost > 4000) {
       knockLost = t;
@@ -1740,7 +1757,9 @@ const NET = (() => {
     doorTry = t;
     dial(doorId(door.i), true);
   }
-  let knockLost = 0,
+  let serverSince = 0,
+    movedAt = -1e9,
+    knockLost = 0,
     doorTry = 0;
   // This page slept: a locked phone, a closed laptop. The city may have moved on. Look before doing anything.
   function woke(gap) {
